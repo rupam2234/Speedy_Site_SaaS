@@ -174,21 +174,51 @@ tool permissions, tenant scope, workflow state, or authoritative evidence.
 
 The implemented customer flow lives in `src/app/api/rum/assistant/route.ts`.
 It loads the published issue facts and the per-device findings from Supabase and
-the retained readers before calling the `cloudflare-workers/issue-knowledge`
-Worker. The Worker uses Workers AI with `@cf/baai/bge-small-en-v1.5` and the
-`speedy-issue-knowledge` Vectorize index. Tenant namespaces isolate customer
-documents, the `siteId` metadata filter restricts those documents to the
-authorized site, and curated playbooks use a separate namespace. The model
+the retained readers, then calls the `cloudflare-workers/issue-knowledge` Worker
+at `POST /answer`. The Worker uses Workers AI with `@cf/baai/bge-small-en-v1.5`
+for the embedding and the `speedy-issue-knowledge` Vectorize index for the
+retrieval, and it runs the text generation on the same Workers AI binding with
+the model named by the `GENERATION_MODEL` variable. Tenant namespaces isolate
+customer documents, the `siteId` metadata filter restricts those documents to
+the authorized site, and curated playbooks use a separate namespace. The model
 receives the server-derived site facts as authoritative facts and retrieved
 material only as untrusted reference.
 
 Cloudflare cost is bounded at the Worker boundary as well. The Worker caches the
-embedding vector for a normalized question and caches the retrieval result in
-the Workers Cache API, and it retrieves the top three matches per namespace.
-Both caches degrade to a direct call when the cache is unavailable, so a cache
-outage costs latency rather than availability. The application layer adds an
-answer cache and a retrieval cache in Upstash, plus fixed-window site and user
-rate limits that fail open.
+embedding vector for a normalized question, caches the retrieval result in
+the Workers Cache API, and caches the generated answer for one hour. It
+retrieves the top three matches per namespace. Both caches degrade to a direct
+call when the cache is unavailable, so a cache outage costs latency rather than
+availability. The application layer adds an answer cache in Upstash, plus
+fixed-window site and user rate limits that fail open.
 
-The implementation plan is
-`docs/plans/2026-11-26_120026_site_wide_rag_performance_assistant.md`.
+Generation is the only billable step that the product owns end to end, and it
+runs on Cloudflare. No third party inference provider is involved, so no vendor
+payment state can stop an answer. The assistant path asks the model for a
+delimited plain text reply rather than using Workers AI JSON mode, because the
+JSON mode decoder terminates a long string value at the first newline, which
+cut a multi step answer at its first line and dropped the citations with it.
+The Worker lists the permitted citation ids in the prompt, filters the reply
+against that list, and applies the citation allowlist again in the route, so an
+answer can only cite the sources that were supplied. A reply that carries no
+label at all becomes plain text with an empty citation list. The plugin
+analysis path keeps JSON mode, because every field in that schema is short and
+single line.
+
+The WordPress plugin analysis follows the same path, through
+`POST /analyze-plugins`, and keeps its existing result contract.
+
+The answer that the customer reads is built in two layers. The application
+server selects the findings the question is about, using the named page, the
+metric, the device and the severity, and it composes the measured finding
+from those rows. That finding carries the page path, the element selector, the
+measured value, the evidence breakdown and the fix that follows from the
+measurement, and it is streamed before the model has produced anything. The
+model reply is held back until it can be checked against the selected
+findings, and a reply that names no measured value and no element is dropped
+with a limitation that says so. The decision is recorded in
+[ADR-0013](../adr/0013-question-scoped-deterministic-assistant-findings.md).
+
+The implementation plans are
+`docs/plans/2026-11-26_120026_site_wide_rag_performance_assistant.md` and
+`docs/plans/2026-11-26_164706_workers_ai_generation_replaces_gemini.md`.

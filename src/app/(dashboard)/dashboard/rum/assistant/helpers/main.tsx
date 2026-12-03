@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useSiteContext } from "../../../siteContext";
 import { LoadingAnimation } from "@/components/theme";
+import { createTextFlusher, readSseFrames } from "@/lib/rum/assistantStream";
 
 type ContextIssue = {
   id: string;
@@ -58,13 +59,6 @@ type AssistantSource = {
   kind: string;
 };
 
-type AssistantAnswer = {
-  answer: string;
-  citations: string[];
-  limitations: string[];
-  sources: AssistantSource[];
-};
-
 type ChatMessage = {
   id: string;
   role: "question" | "answer";
@@ -96,6 +90,7 @@ export default function Main() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
+  const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadContext = useCallback(async () => {
@@ -129,6 +124,7 @@ export default function Main() {
     setExpandedIssueId(null);
     setFocusedIssueId(null);
     setContext(null);
+    setStreaming(false);
     void loadContext();
   }, [loadContext]);
 
@@ -151,7 +147,10 @@ export default function Main() {
     ]);
     setQuestion("");
     setLoading(true);
+    setStreaming(false);
     setError(null);
+
+    let answerId: string | null = null;
 
     try {
       const response = await fetch("/api/rum/assistant", {
@@ -164,24 +163,79 @@ export default function Main() {
           history,
         }),
       });
-      const body = await response.json();
+
       if (!response.ok) {
+        const body = await response.json().catch(() => null);
         throw new Error(body?.message ?? "Unable to answer this question.");
       }
-      const result = body.data as AssistantAnswer;
+      if (!response.body) {
+        throw new Error("Unable to answer this question.");
+      }
+
+      answerId = crypto.randomUUID();
+      const newAnswerId = answerId;
       setMessages((current) => [
         ...current,
-        {
-          id: crypto.randomUUID(),
-          role: "answer",
-          content: result.answer,
-          sources: result.sources.filter((source) =>
-            result.citations.includes(source.id),
-          ),
-          limitations: result.limitations,
-        },
+        { id: newAnswerId, role: "answer", content: "" },
       ]);
+
+      let answerText = "";
+      const flusher = createTextFlusher((text) => {
+        setMessages((current) =>
+          current.map((message) =>
+            message.id === newAnswerId ? { ...message, content: text } : message,
+          ),
+        );
+      });
+
+      for await (const frame of readSseFrames(response.body)) {
+        if (frame.event === "delta") {
+          const delta = frame.data.text;
+          if (typeof delta === "string" && delta) {
+            answerText += delta;
+            flusher.push(answerText);
+            setStreaming(true);
+          }
+          continue;
+        }
+        if (frame.event === "meta") {
+          flusher.flush();
+          const citations = (frame.data.citations as string[]) ?? [];
+          const sources = (frame.data.sources as AssistantSource[]) ?? [];
+          const limitations = (frame.data.limitations as string[]) ?? [];
+          setMessages((current) =>
+            current.map((message) =>
+              message.id === newAnswerId
+                ? {
+                    ...message,
+                    sources: sources.filter((source) =>
+                      citations.includes(source.id),
+                    ),
+                    limitations,
+                  }
+                : message,
+            ),
+          );
+          continue;
+        }
+        if (frame.event === "error") {
+          const message = frame.data.message;
+          throw new Error(
+            typeof message === "string"
+              ? message
+              : "Unable to answer this question.",
+          );
+        }
+      }
+      flusher.flush();
     } catch (requestError) {
+      if (answerId) {
+        setMessages((current) =>
+          current.filter(
+            (message) => message.id !== answerId || message.content.length > 0,
+          ),
+        );
+      }
       setError(
         requestError instanceof Error
           ? requestError.message
@@ -189,6 +243,7 @@ export default function Main() {
       );
     } finally {
       setLoading(false);
+      setStreaming(false);
     }
   }
 
@@ -500,7 +555,7 @@ export default function Main() {
           {loading && (
             <div className="flex items-center gap-2 text-xs text-primary/60">
               <Loader2 className="size-3.5 animate-spin" />
-              Analysing your site data
+              {streaming ? "Writing the answer" : "Analysing your site data"}
             </div>
           )}
 

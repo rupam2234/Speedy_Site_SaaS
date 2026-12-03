@@ -136,6 +136,18 @@ are filtered by `siteId`. Curated remediation playbooks use a separate global
 namespace. Retrieved text is treated as untrusted background and cannot override
 authoritative site facts.
 
+The Worker also generates the answer, on the same Workers AI binding, as
+defined by
+[ADR-0011](../adr/0011-workers-ai-generation-replaces-gemini.md). No third
+party inference provider is involved, so no vendor payment state can stop an
+answer. The assistant path asks the model for a delimited plain text reply
+rather than using Workers AI JSON mode, because the JSON mode decoder
+terminates a long string value at the first newline, which cut a multi step
+answer at its first line and dropped the citations with it. The Worker lists the
+permitted citation ids in the prompt, filters the reply against that list, and
+the route filters the citations again against its own copy of the focused
+context, so an answer can only cite the sources that were actually supplied.
+
 The site-wide assistant lives at `/dashboard/rum/assistant`, as defined by
 [ADR-0009](../adr/0009-site-wide-rag-performance-assistant.md). One server
 context loader, `src/lib/rum/assistantContext.ts`, produces both the structured
@@ -143,10 +155,23 @@ context panel and the model prompt, so the customer sees exactly the facts the
 model was given. `GET /api/rum/assistant` returns that context and
 `POST /api/rum/assistant` runs the conversation. The browser never supplies
 measurements, counts, scope, tenant, or retrieval namespace. Cloudflare cost is
-bounded at three layers: the answer and retrieval results are cached in
-Upstash, the Worker caches embeddings and retrieval results in the Workers Cache
-API, and the retrieval window is three matches per namespace. Site and user rate
-limits fail open so a cache outage never blocks the customer.
+bounded at five layers: the answer and retrieval results are cached in
+Upstash, the Worker caches the generated answer for one hour and the
+embeddings and retrieval results in the Workers Cache API, the retrieval
+window is three matches per namespace, and the account may start six hundred
+generations per day. Site and user rate limits fail open so a cache outage
+never blocks the customer.
+
+The answer is streamed, as defined by
+[ADR-0012](../adr/0012-streaming-grounded-and-budgeted-assistant.md). The
+Worker relays the model reply as Server-Sent Events, the route passes those
+frames to the browser and filters the citations on the final frame, and the
+dashboard renders the answer as it arrives. The answer cache is read before the
+rate limits and before the context load, so a cached answer costs nothing and
+consumes no quota. The prompt asks for at most three sentences or four steps,
+which cut the output tokens by 65 percent, and the Worker checks every
+measurement in the answer against the authoritative facts, so a number the
+evidence does not support is reported to the customer as unconfirmed.
 
 The Web Vitals dashboard presents three universal device issue panels
 (desktop, mobile, tablet), as defined by

@@ -86,6 +86,10 @@ export type TtfbIssueRow = {
   p75_tcp: number | null;
   p75_server: number | null;
   origin_hit_rate: number | null;
+  avg_rtt: number | null;
+  avg_downlink: number | null;
+  top_country: string | null;
+  top_isp: string | null;
 };
 
 /** Device level LCP totals, used when no single element group repeats. */
@@ -192,34 +196,46 @@ function clsRating(value: number): DeviceIssue["rating"] {
   return "good";
 }
 
-function lcpFixes(row: LcpIssueRow): string[] {
-  const phases = [
-    {
-      value: Number(row.avg_resource_load_delay ?? 0),
-      fixes: [
-        "Preload the LCP asset or move its request earlier in the HTML",
-        "Remove lazy loading from the LCP asset and keep fetchpriority=high",
-      ],
-    },
-    {
-      value: Number(row.avg_resource_load_duration ?? 0),
-      fixes: [
-        "Compress and resize the asset, and serve AVIF or WebP",
-        "Serve the asset from a CDN with long lived caching",
-      ],
-    },
-    {
-      value: Number(row.avg_element_render_delay ?? 0),
-      fixes: [
-        "Reduce main thread work before the LCP element paints",
-        "Avoid client side rendering of the LCP element",
-      ],
-    },
-  ].sort((left, right) => right.value - left.value);
+/**
+ * Derives the LCP guidance from the measured phase split, so the fix names the
+ * phase that is actually slow instead of listing every option. A text element
+ * has no asset to preload, so the guidance follows the element that was seen.
+ */
+function lcpFixes(row: LcpIssueRow, assetType: AssetMarkType): string[] {
+  const isText = assetType === "element";
+  const delay = Number(row.avg_resource_load_delay ?? 0);
+  const duration = Number(row.avg_resource_load_duration ?? 0);
+  const render = Number(row.avg_element_render_delay ?? 0);
+  const fixes: string[] = [];
 
-  const fixes = phases[0]?.fixes ?? [];
-  const secondary = phases[1]?.fixes?.[0];
-  return secondary ? [...fixes, secondary] : fixes;
+  if (delay > 0 && delay >= Math.max(duration, render)) {
+    fixes.push(
+      isText
+        ? `the LCP element is text and the request starts ${Math.round(delay)} ms late, so the document and its render blocking assets are late: preload the font the element uses, load the stylesheet early and move render blocking scripts out of the header`
+        : `the LCP request starts ${Math.round(delay)} ms late, so preload that asset, keep fetchpriority high on it and remove lazy loading`,
+    );
+  }
+  if (duration > 0 && duration >= Math.max(delay, render)) {
+    fixes.push(
+      isText
+        ? `the LCP element is text and takes ${Math.round(duration)} ms to arrive, so the font and stylesheet chain is the slow part: subset the font, serve it from a CDN and cut the stylesheet size`
+        : `the LCP asset takes ${Math.round(duration)} ms to download, so compress and resize it, serve AVIF or WebP and let a CDN cache it`,
+    );
+  }
+  if (render > 0 && render >= Math.max(delay, duration)) {
+    fixes.push(
+      `the element is available but paints ${Math.round(render)} ms late, so cut render blocking CSS and deferred scripts on that template`,
+    );
+  }
+  if (fixes.length === 0) {
+    fixes.push(
+      `open the element rows for this page and read the load delay, load duration and render delay split before changing the theme`,
+    );
+  }
+  fixes.push(
+    `remeasure p75 LCP for that page and element over the same device cohort`,
+  );
+  return fixes;
 }
 
 function lcpTitle(assetType: AssetMarkType): string {
@@ -283,7 +299,7 @@ function buildLcpIssues(row: LcpIssueRow): DeviceIssue | null {
     valueLabel: formatSeconds(row.p75_lcp_value),
     rating: lcpRating(Number(row.p75_lcp_value)),
     impact: `p75 LCP ${formatSeconds(row.p75_lcp_value)} across ${row.occurrence_count ?? 0} pageviews`,
-    fixes: lcpFixes(row),
+    fixes: lcpFixes(row, asset.type),
     details,
   };
 }
@@ -297,17 +313,23 @@ const DEVICE_LABELS: Record<DeviceKey, string> = {
 /** Minimum observations before a device level verdict is treated as an issue. */
 export const MIN_ROLLUP_OBSERVATIONS = 5;
 
+/**
+ * The rollup has no phase split, so the guidance names the repeated element
+ * and says which measurement is still missing instead of guessing the cause.
+ */
 function rollupFixes(row: LcpDeviceRollupRow): string[] {
-  const fixes = [
-    "Review the template markup that every slow page shares, such as the header, hero, and footer",
-    "Remove render blocking scripts and defer non critical third party code",
-    "Enable page caching and reduce server processing time on the slowest routes",
-  ];
-  if (Number(row.top_target_count ?? 0) >= 2) {
-    fixes.unshift(
-      `The element "${row.top_target}" is the LCP element on ${row.top_target_count} pageviews, start there`,
+  const fixes: string[] = [];
+  if (row.top_target && Number(row.top_target_count ?? 0) >= 2) {
+    fixes.push(
+      `the element "${row.top_target}" is the LCP element on ${row.top_target_count} pageviews, so start there`,
     );
   }
+  fixes.push(
+    `p75 LCP is ${formatSeconds(row.p75_lcp_value)} across ${row.distinct_pages} pages and ${row.poor_count} of ${row.pageview_count} pageviews were poor, so the cause sits in markup that every slow page shares, such as the header, hero or footer`,
+  );
+  fixes.push(
+    `the retained data does not split this device into load delay, load duration and render delay, so open the element rows for the same page to see which phase is slow`,
+  );
   return fixes;
 }
 
@@ -409,9 +431,8 @@ function buildClsIssues(row: ClsIssueRow): DeviceIssue | null {
     rating: clsRating(Number(row.cls_score)),
     impact: `CLS ${Number(row.cls_score).toFixed(3)} across ${row.occ_count ?? 0} shifts`,
     fixes: [
-      "Reserve fixed space for the element so it does not move when content loads",
-      "Set explicit width and height on images, embeds, and ad slots",
-      "Avoid inserting content above existing content during load",
+      `CLS is ${Number(row.cls_score).toFixed(3)} on "${selector}", so reserve fixed space for that element with explicit width and height before its content loads`,
+      `recheck CLS on that page and element over the same device cohort`,
     ],
     details,
   };
@@ -432,18 +453,23 @@ function buildInpIssues(row: InpIssueRow): DeviceIssue | null {
       };
 
   const interaction = (row.interaction_type || "pointer").toLowerCase();
+  const inputDelay = Number(row.input_delay ?? 0);
+  const processing = Number(row.processing_duration ?? 0);
+  const presentation = Number(row.presentation_delay ?? 0);
   const details: DeviceIssueDetail[] = [
     { label: "INP", value: `${Math.round(row.inp_value)} ms` },
-    { label: "Input delay", value: `${Math.round(row.input_delay ?? 0)} ms` },
-    {
-      label: "Processing",
-      value: `${Math.round(row.processing_duration ?? 0)} ms`,
-    },
-    {
-      label: "Presentation",
-      value: `${Math.round(row.presentation_delay ?? 0)} ms`,
-    },
+    { label: "Input delay", value: `${Math.round(inputDelay)} ms` },
+    { label: "Processing", value: `${Math.round(processing)} ms` },
+    { label: "Presentation", value: `${Math.round(presentation)} ms` },
   ];
+
+  const dominant = Math.max(inputDelay, processing, presentation);
+  const phaseFix =
+    dominant === inputDelay && dominant > 0
+      ? `input delay is ${Math.round(inputDelay)} ms of the ${Math.round(row.inp_value)} ms, so the main thread was busy before the handler ran`
+      : dominant === processing && dominant > 0
+        ? `processing is ${Math.round(processing)} ms of the ${Math.round(row.inp_value)} ms, so the event handler itself is doing too much work`
+        : `presentation is ${Math.round(presentation)} ms of the ${Math.round(row.inp_value)} ms, so the browser cannot paint the result of the interaction quickly`;
 
   return {
     id: `inp:${device}:${row.current_page}:${row.target_element}:${interaction}`,
@@ -457,12 +483,56 @@ function buildInpIssues(row: InpIssueRow): DeviceIssue | null {
     rating: inpRating(Number(row.inp_value)),
     impact: `INP ${Math.round(row.inp_value)} ms on ${interaction} interactions`,
     fixes: [
-      "Break up long tasks and move non essential work off the interaction path",
-      "Defer or lazy load third party scripts that run during interaction",
-      "Keep event handlers short and avoid heavy synchronous DOM work",
+      `${phaseFix}, so break up long tasks and move non essential work off the interaction path`,
+      script
+        ? `that work sits in "${script}", so defer or lazy load it and keep its handler short`
+        : `defer or lazy load the third party scripts that run during the interaction`,
+      `remeasure INP for the same interaction on the same device cohort`,
     ],
     details,
   };
+}
+
+/**
+ * Derives the TTFB guidance from the measured breakdown, so the fix names the
+ * phase that dominates instead of listing every caching option.
+ */
+function ttfbFixes(row: TtfbIssueRow): string[] {
+  const total = Number(row.p75_ttfb);
+  const server = Number(row.p75_server ?? 0);
+  const dns = Number(row.p75_dns ?? 0);
+  const tcp = Number(row.p75_tcp ?? 0);
+  const connection = dns + tcp;
+  const hitRate =
+    row.origin_hit_rate === null || row.origin_hit_rate === undefined
+      ? null
+      : Number(row.origin_hit_rate);
+  const fixes: string[] = [];
+
+  if (server > 0 && server < total && server >= total * 0.5) {
+    fixes.push(
+      `the origin spends ${formatSeconds(server)} of the ${formatSeconds(total)} waiting on the server, so enable full page caching for this route at the edge and cut the plugin and database work it repeats on every request`,
+    );
+  }
+  if (hitRate !== null && hitRate < 80) {
+    fixes.push(
+      `only ${hitRate.toFixed(0)}% of requests hit the origin cache, so a page cache or a CDN in front of the origin is not serving this route`,
+    );
+  }
+  if (connection >= 300) {
+    fixes.push(
+      `connection setup costs ${Math.round(connection)} ms (DNS ${Math.round(dns)} ms, TCP ${Math.round(tcp)} ms), so keep the origin behind a CDN and reuse connections`,
+    );
+  }
+  if (fixes.length === 0) {
+    fixes.push(
+      `the ${formatSeconds(total)} response is mostly connection and network time rather than server time, so keep a CDN in front of the origin and remove redirect chains`,
+    );
+  }
+  fixes.push(
+    `remeasure p75 TTFB for this page on the same device cohort after the change`,
+  );
+  return fixes;
 }
 
 function buildTtfbIssues(row: TtfbIssueRow): DeviceIssue | null {
@@ -472,7 +542,7 @@ function buildTtfbIssues(row: TtfbIssueRow): DeviceIssue | null {
 
   const details: DeviceIssueDetail[] = [
     { label: "p75 TTFB", value: formatSeconds(row.p75_ttfb) },
-    { label: "Server", value: `${Math.round(row.p75_server ?? 0)} ms` },
+    { label: "Server", value: formatSeconds(row.p75_server) },
     { label: "DNS", value: `${Math.round(row.p75_dns ?? 0)} ms` },
     { label: "Connection", value: `${Math.round(row.p75_tcp ?? 0)} ms` },
   ];
@@ -482,6 +552,16 @@ function buildTtfbIssues(row: TtfbIssueRow): DeviceIssue | null {
       value: `${Number(row.origin_hit_rate).toFixed(0)}%`,
     });
   }
+  if (row.avg_rtt !== null && row.avg_rtt !== undefined) {
+    details.push({ label: "Network RTT", value: `${Math.round(row.avg_rtt)} ms` });
+  }
+  if (row.top_isp) {
+    details.push({ label: "Top network", value: row.top_isp });
+  }
+  details.push({
+    label: "Pageviews",
+    value: String(row.occurrence_count ?? 0),
+  });
 
   return {
     id: `ttfb:${device}:${row.page_path}`,
@@ -498,11 +578,7 @@ function buildTtfbIssues(row: TtfbIssueRow): DeviceIssue | null {
     valueLabel: formatSeconds(row.p75_ttfb),
     rating: ttfbRating(Number(row.p75_ttfb)),
     impact: `p75 TTFB ${formatSeconds(row.p75_ttfb)} across ${row.occurrence_count ?? 0} pageviews`,
-    fixes: [
-      "Enable page caching for this route and serve it from the edge",
-      "Reduce server processing time, plugin overhead, and database queries",
-      "Remove redirect chains and keep a CDN in front of the origin",
-    ],
+    fixes: ttfbFixes(row),
     details,
   };
 }

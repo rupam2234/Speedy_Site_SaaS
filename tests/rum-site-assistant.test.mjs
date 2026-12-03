@@ -64,6 +64,27 @@ const knowledgeWorker = fs.readFileSync(
   path.join(root, "cloudflare-workers", "issue-knowledge", "src", "index.js"),
   "utf8",
 );
+const workerConfig = fs.readFileSync(
+  path.join(root, "cloudflare-workers", "issue-knowledge", "wrangler.jsonc"),
+  "utf8",
+);
+const pluginAnalysisRoute = fs.readFileSync(
+  path.join(
+    root,
+    "src",
+    "app",
+    "api",
+    "wordpress",
+    "plugin-analysis",
+    "route.ts",
+  ),
+  "utf8",
+);
+const retiredAnalysisRoute = fs.readFileSync(
+  path.join(root, "src", "app", "api", "analysis", "server", "route.ts"),
+  "utf8",
+);
+const packageJson = fs.readFileSync(path.join(root, "package.json"), "utf8");
 
 describe("site-wide RAG performance assistant", () => {
   it("authorizes the site and gates the assistant on a live entitlement", () => {
@@ -87,18 +108,60 @@ describe("site-wide RAG performance assistant", () => {
     assert.doesNotMatch(assistantRoute, /requestBody\.sample_count/);
   });
 
-  it("caches the answer and the retrieval result and bounds the question rate", () => {
+  it("caches the answer and bounds the question rate", () => {
     assert.match(assistantRoute, /getCachedJson<AssistantAnswer>/);
-    assert.match(assistantRoute, /setCachedJson\(answerCacheKey/);
-    assert.match(assistantRoute, /retrieveKnowledgeCached/);
+    assert.match(assistantRoute, /setCachedJson\(\s*answerCacheKey/);
+    assert.match(assistantRoute, /openWorkerAnswerStream/);
     assert.match(assistantRoute, /isWithinRateLimit/);
     assert.match(assistantRoute, /SITE_QUESTION_LIMIT_PER_HOUR = 30/);
-    assert.match(assistantRoute, /USER_QUESTION_LIMIT_PER_HOUR = 120/);
+    assert.match(assistantRoute, /USER_QUESTION_LIMIT_PER_HOUR = 60/);
+    assert.match(assistantRoute, /DAILY_GENERATION_LIMIT = 600/);
     assert.match(assistantRoute, /"rate_limited"/);
+    assert.match(assistantRoute, /"capacity_exceeded"/);
 
     assert.match(assistantCache, /export async function getCachedJson/);
     assert.match(assistantCache, /export async function setCachedJson/);
     assert.match(assistantCache, /export async function isWithinRateLimit/);
+  });
+
+  it("answers a cached question before the rate limit and the context load", () => {
+    const post = assistantRoute.slice(
+      assistantRoute.indexOf("export async function POST"),
+    );
+    const cacheIndex = post.indexOf("getCachedJson<AssistantAnswer>");
+    const limitIndex = post.indexOf("SITE_QUESTION_LIMIT_PER_HOUR,");
+    const contextIndex = post.indexOf("loadAssistantSiteContext(");
+
+    assert.ok(cacheIndex > 0, "the answer cache lookup must exist");
+    assert.ok(limitIndex > cacheIndex, "the cache must be read before the limit");
+    assert.ok(
+      contextIndex > limitIndex,
+      "the context must load after the limits, so a cached answer skips it",
+    );
+  });
+
+  it("streams the answer so the first words arrive before the whole reply", () => {
+    assert.match(assistantRoute, /text\/event-stream/);
+    assert.match(assistantRoute, /readSseFrames/);
+    assert.match(assistantRoute, /streamAssistantAnswer/);
+    assert.match(assistantRoute, /formatSseFrame/);
+    assert.match(assistantPage, /readSseFrames/);
+    assert.match(assistantPage, /createTextFlusher/);
+    assert.match(knowledgeWorker, /answerStream/);
+    assert.match(knowledgeWorker, /stream: true/);
+    assert.match(knowledgeWorker, /createSectionStream/);
+    assert.match(knowledgeWorker, /readModelText/);
+  });
+
+  it("asks for a short grounded answer and checks every measurement", () => {
+    assert.match(knowledgeWorker, /MAX_ANSWER_TOKENS = 320/);
+    assert.match(knowledgeWorker, /At most 3 numbered steps/);
+    assert.match(knowledgeWorker, /findUngroundedMeasurements/);
+    assert.match(
+      knowledgeWorker,
+      /Measurements not confirmed by the site facts/,
+    );
+    assert.doesNotMatch(knowledgeWorker, /at least 80 words/);
   });
 
   it("fails open when the cache or the rate counter is unavailable", () => {
@@ -218,5 +281,59 @@ describe("site-wide RAG performance assistant", () => {
     assert.match(knowledgeWorker, /EMBEDDING_CACHE_TTL_SECONDS/);
     assert.match(knowledgeWorker, /RETRIEVAL_CACHE_TTL_SECONDS/);
     assert.doesNotMatch(knowledgeWorker, /topK: 5/);
+  });
+
+  it("generates the answer on Workers AI inside the Worker", () => {
+    assert.match(knowledgeWorker, /path === "\/answer"/);
+    assert.match(knowledgeWorker, /env\.AI\.run\(model, request\)/);
+    assert.match(knowledgeWorker, /GENERATION_MODEL/);
+    assert.match(
+      knowledgeWorker,
+      /@cf\/meta\/llama-3\.1-8b-instruct-fp8-fast/,
+    );
+    assert.match(knowledgeWorker, /response_format/);
+    assert.match(knowledgeWorker, /ANSWER_CACHE_TTL_SECONDS/);
+    assert.match(workerConfig, /"GENERATION_MODEL"/);
+    assert.match(workerConfig, /"ai"/);
+    assert.match(assistantRoute, /\/answer/);
+  });
+
+  it("keeps the answer path out of JSON mode, which truncates it", () => {
+    assert.match(knowledgeWorker, /parseDelimitedAnswer/);
+    assert.match(knowledgeWorker, /ALLOWED CITATION IDS/);
+    assert.doesNotMatch(
+      knowledgeWorker,
+      /schema: ANSWER_SCHEMA/,
+    );
+  });
+
+  it("keeps the citation allowlist in both the Worker and the route", () => {
+    assert.match(knowledgeWorker, /allowedCitationIds\.has\(citation\)/);
+    assert.match(assistantRoute, /allowedCitationIds\.has\(citation\)/);
+  });
+
+  it("falls back to plain text when the model ignores the JSON schema", () => {
+    assert.match(knowledgeWorker, /extractJsonText/);
+    assert.match(knowledgeWorker, /parseModelJson/);
+    assert.match(
+      knowledgeWorker,
+      /The answer was produced without structured citations/,
+    );
+  });
+
+  it("moves the plugin analysis to the Worker and removes the Google SDK", () => {
+    assert.match(pluginAnalysisRoute, /\/analyze-plugins/);
+    assert.match(knowledgeWorker, /path === "\/analyze-plugins"/);
+    assert.doesNotMatch(pluginAnalysisRoute, /@google\/genai/);
+    assert.doesNotMatch(pluginAnalysisRoute, /GoogleGenAI/);
+    assert.doesNotMatch(assistantRoute, /@google\/genai/);
+    assert.doesNotMatch(assistantRoute, /GEMINI_API_KEY/);
+    assert.doesNotMatch(packageJson, /@google\/genai/);
+  });
+
+  it("retires the third party asset analysis route", () => {
+    assert.match(retiredAnalysisRoute, /status: 410/);
+    assert.doesNotMatch(retiredAnalysisRoute, /openrouter\.ai/);
+    assert.doesNotMatch(retiredAnalysisRoute, /OPEN_ROUTER_KEY/);
   });
 });

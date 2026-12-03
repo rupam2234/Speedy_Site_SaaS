@@ -13,7 +13,8 @@
     "crons": ["17 * * * *"]
   },
   "vars": {
-    "SUPABASE_URL": "https://tmpvygehhshrgsqxzaty.supabase.co"
+    "SUPABASE_URL": "https://tmpvygehhshrgsqxzaty.supabase.co",
+    "GENERATION_MODEL": "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
   },
   "vectorize": [
     {

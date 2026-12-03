@@ -156,8 +156,8 @@ describe("evidence-first RUM issue workflow", () => {
     assert.match(assistantContext, /\.eq\("site_id", siteId\)/);
     assert.match(assistantRoute, /hasLiveRumEntitlement/);
     assert.match(assistantRoute, /ISSUE_KNOWLEDGE_WORKER_URL/);
-    assert.match(assistantRoute, /AUTHORITATIVE SITE FACTS/);
-    assert.match(assistantRoute, /untrusted background/);
+    assert.match(knowledgeWorker, /AUTHORITATIVE SITE FACTS/);
+    assert.match(knowledgeWorker, /untrusted background/);
     assert.match(knowledgeWorker, /namespace: body\.tenantId/);
     assert.match(knowledgeWorker, /filter: \{ siteId: body\.siteId \}/);
     assert.match(knowledgeWorker, /CURATED_NAMESPACE/);

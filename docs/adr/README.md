@@ -18,6 +18,9 @@ This directory maintains immutable records of architectural and technical decisi
 | **0008** | 2026-11-26 | [Universal Device Issue Panels](0008-universal-device-issue-panels.md) | 🟢 Accepted | Per-Device Panels from One Authorized Reader with Deterministic Thresholds and Asset Marking |
 | **0009** | 2026-11-26 | [Site-Wide RAG Performance Assistant](0009-site-wide-rag-performance-assistant.md) | 🟢 Accepted | Site-Scoped Assistant with Server-Derived Context and Multi-Layer Caching |
 | **0010** | 2026-11-26 | [Device-Level LCP Verdict Reader](0010-device-level-lcp-verdict-reader.md) | 🟢 Accepted | Dedicated Device Rollup Reader Beside the Element Reader, Fail-Open |
+| **0011** | 2026-11-26 | [Workers AI Generation Replaces Gemini](0011-workers-ai-generation-replaces-gemini.md) | 🟢 Accepted | Generation Inside the Issue Knowledge Worker on the Workers AI Binding, Google SDK Removed |
+| **0012** | 2026-11-27 | [Streaming, Grounded, and Budgeted Assistant Answers](0012-streaming-grounded-and-budgeted-assistant.md) | 🟢 Accepted | Streamed Answer Delivery, a Short Deterministically Grounded Reply, and a Daily Generation Ceiling |
+| **0013** | 2026-11-28 | [Question-Scoped Deterministic Assistant Findings](0013-question-scoped-deterministic-assistant-findings.md) | 🟢 Accepted | Server-Composed Measured Findings First, with the Model as a Checked Commentary |
 
 ---
 

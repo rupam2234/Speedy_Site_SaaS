@@ -136,9 +136,25 @@ trimmed to the last six turns.
 
 The browser cannot provide issue facts, evidence, tenant scope, or a retrieval
 namespace. The server loads the published issue facts and the per-device
-findings, retrieves tenant and site knowledge from the issue-knowledge Worker,
-and generates an answer with citations, optional reference citations, and
-explicit limitations.
+findings, then calls the issue-knowledge Worker, which retrieves tenant and
+site knowledge and generates the answer with citations, optional reference
+citations, and explicit limitations.
+
+The server also selects the findings the question is about. A page named in
+the question dominates the selection, then the metric, then the device, and
+the worst row of every device and metric is always kept so a broad question
+still gets the site wide picture. At most fourteen rows are selected and they
+are never removed for size.
+
+The answer is built in two layers. The first layer is the measured finding,
+composed by the server from the selected rows. It carries the page path, the
+element selector, the measured value, the evidence breakdown and the fix that
+follows from the measurement. It is streamed first and it costs no generation.
+The second layer is the model reply, which is held back until it can be
+checked. A reply that names no measured value and no element from the selected
+findings is dropped, and the limitations say so. A page name alone does not
+pass the check, because a reply can copy the page from the question without
+using the site evidence.
 
 ```json
 {
@@ -155,18 +171,185 @@ explicit limitations.
 }
 ```
 
-`cached` reports whether the answer was served from the answer cache. Citations
-are filtered against the sources that were actually supplied, so a citation
+A successful response is `text/event-stream`. The frame name is the `event:`
+field and the payload is the `data:` field.
+
+```text
+event: delta
+data: {"text":"Start with /pricing on mobile."}
+
+event: meta
+data: {
+  "citations": ["issue:<uuid>", "wp-rocket-image-delivery"],
+  "limitations": [],
+  "sources": [
+    { "id": "issue:<uuid>", "title": "Poor mobile LCP", "kind": "issue" },
+    { "id": "wp-rocket-image-delivery", "title": "WP Rocket image delivery checklist", "kind": "playbook" }
+  ]
+}
+
+event: done
+data: {"cached":false}
+```
+
+A `delta` frame carries the next words of the answer, and the browser renders
+them as they arrive. The `meta` frame is the last frame with content and
+carries the citations, the limitations, and the sources. The `done` frame
+reports whether the answer was served from the answer cache. Citations are
+filtered against the sources that were actually supplied, so a citation
 outside that set is dropped.
 
+A failure during the generation is reported as `event: error` with a `message`,
+and the stream is closed. A failure that happens before the stream starts, such
+as an invalid request or a refused quota, keeps the JSON error shape.
+
 Questions are limited to 1,000 characters. A site may ask thirty questions per
-hour and a user one hundred and twenty per hour. Retrieved text is untrusted
-reference material and cannot change the diagnosis, counts, site scope, workflow
-state, or entitlement boundary.
+hour and a user sixty per hour, and the account may start six hundred
+generations per day. The answer cache is read before the limits, so a cached
+answer consumes no quota. Retrieved text is untrusted reference material and
+cannot change the diagnosis, counts, site scope, workflow state, or entitlement
+boundary.
 
 The retired per-issue route `POST /api/rum/issues/<issue_id>/assistant` was
 replaced by this site-scoped route, which supports the same focused flow
 through the optional `issue_id` field.
+
+## Issue knowledge Worker
+
+The `issue-knowledge` Cloudflare Worker is an internal service. Every request
+carries `Authorization: Bearer <ISSUE_KNOWLEDGE_SECRET>`. A missing or wrong
+secret returns `401`, and a method other than `POST` returns `405`.
+
+```http
+POST /answer
+Content-Type: application/json
+
+{
+  "tenantId": "<uuid>",
+  "siteId": "<uuid>",
+  "question": "Which pages are hurting mobile first?",
+  "history": [{ "role": "user", "content": "..." }],
+  "facts": { "...": "authoritative site facts" }
+}
+```
+
+The Worker embeds the question, queries the tenant namespace and the curated
+namespace, generates the answer with Workers AI, and filters the citations
+against the supplied sources.
+
+`facts.findings` is an optional array of compact lines. Each line is one
+measured finding for this site, in the form
+`TTFB on mobile | page /path/ | p75 TTFB 6.94 s | Server 6.21 s | DNS 41 ms`.
+The Worker places them under a `SITE FINDINGS` heading and never removes them
+from the prompt, so the row for the page the customer named cannot be pushed
+out by the facts size bound. `facts.deviceIssues` holds the same rows in
+structured form and is bounded to fourteen entries.
+
+```json
+{
+  "answer": "1. Start with /pricing on mobile ...",
+  "citations": ["issue:<uuid>", "wp-rocket-image-delivery"],
+  "limitations": [],
+  "matches": [
+    {
+      "id": "wp-rocket-image-delivery",
+      "score": 0.81,
+      "metadata": {
+        "title": "WP Rocket image delivery checklist",
+        "kind": "playbook",
+        "content": "..."
+      }
+    }
+  ],
+  "cached": false
+}
+```
+
+`facts` is required, and the application route that calls this endpoint is the
+only party allowed to build it. A request without a valid scope returns `400`,
+and a request without `facts` returns `400`.
+
+`stream` is an optional boolean. When it is `true` the Worker returns
+`text/event-stream` instead of a JSON body, using the same frame names as the
+application route. The `meta` frame carries `matches` rather than `sources`,
+because the route builds the sources it shows. The default is the buffered
+JSON reply.
+
+```http
+POST /analyze-plugins
+Content-Type: application/json
+
+{
+  "plugins": [{ "name": "WP Rocket", "description": "..." }]
+}
+```
+
+```json
+{
+  "results": [
+    {
+      "name": "WP Rocket",
+      "impactScore": 4,
+      "impactLevel": "Low",
+      "reasoning": "...",
+      "recommendation": "...",
+      "metrics": {
+        "estQueries": "1-2",
+        "estHttpRequests": "0-1",
+        "estLoadTime": "< 50ms"
+      },
+      "conflicts": [{ "plugin": "WP Super Cache", "issue": "Two page caching plugins" }],
+      "alternates": [{ "name": "LiteSpeed Cache" }]
+    }
+  ],
+  "cached": false
+}
+```
+
+`results` is sorted by impact score from worst to best.
+
+`POST /retrieve` remains the retrieval primitive and returns only `matches` and
+`cached`. It is not the assistant entry point.
+
+Generation runs on the Workers AI binding with the model named by the
+`GENERATION_MODEL` Worker variable, which defaults to
+`@cf/meta/llama-3.1-8b-instruct-fp8-fast`.
+
+The assistant path does **not** use Workers AI JSON mode. The JSON mode decoder
+terminates a long string value at the first newline, which cut a multi step
+answer at its first line and dropped the citations with it. The Worker instead
+asks for a delimited plain text reply and parses it:
+
+```text
+ANSWER:
+<the answer, at most 450 characters, every sentence finished>
+
+CITATIONS:
+<comma separated source ids, or NONE>
+
+LIMITATIONS:
+<comma separated limitations, or NONE>
+```
+
+The Worker lists the permitted citation ids under `ALLOWED CITATION IDS` in the
+prompt, and filters the reply against that list, so an answer can only cite the
+sources that were supplied. A reply that carries no label at all is returned as
+plain text with an empty citation list and a limitation that records the missing
+structured citations. A reply that skips only the `ANSWER` label is parsed from
+the first label it does carry, so the answer stops at the `CITATIONS` label and
+the citations and limitations are still extracted.
+
+The Worker also checks every measurement in the answer against the authoritative
+facts. A value that carries a unit, such as a millisecond figure, a percentage,
+or a pageview count, is compared numerically with the measurements in the facts,
+after seconds are converted to milliseconds and "percent" is normalised to "%".
+Two values agree when they share a unit and sit within one percent. A
+measurement that the facts do not contain is added to the limitations, so the
+customer is told that the number was not confirmed by the evidence.
+
+The plugin analysis path does use JSON mode, because every field in that schema
+is short and single line, and the Worker drops any plugin entry the model left
+incomplete.
 
 ## List device issue panels
 
@@ -260,4 +443,5 @@ Errors use a stable JSON shape:
 
 Representative status codes are `400` for invalid input, `401` for missing
 authentication, `403` for missing authority, `404` for an unknown or inactive
-site, `429` for rate limiting, and `500` for server-side query failures.
+site, `429` for rate limiting, `503` for the daily generation ceiling, and
+`500` for server-side query failures.
