@@ -46,3 +46,45 @@ If remediation fails or metrics deteriorate:
 ```bash
 make rollback-previous-release
 ```
+
+---
+
+## 5. Cloudflare Worker Deployments
+
+The `issue-knowledge` Worker is deployed separately from the application. It owns
+the RUM retrieval and the Workers AI generation.
+
+### Deploy
+
+```bash
+cd cloudflare-workers/issue-knowledge
+npx wrangler deploy --dry-run   # confirm the bundle and the four bindings
+npx wrangler deploy              # record the printed Current Version ID
+```
+
+`wrangler deploy` does not accept `--message` or `--tag` in the pinned version.
+
+### Verify
+
+```bash
+node scripts/issue-knowledge-smoke.mjs
+```
+
+The smoke test resolves a real paid site from Supabase, so no identifier is
+hardcoded. It checks the 401, 405 and 400 responses, a live generation, the
+answer cache, and the plugin analysis ordering. It exits non-zero on failure.
+
+### Rollback
+
+```bash
+npx wrangler versions view <previous-version-id>
+npx wrangler rollback <previous-version-id>
+```
+
+### Deployment history
+
+| Version ID | Change |
+| :--- | :--- |
+| `d844b0f1` | Workers AI generation on the Worker, with the JSON mode answer path. Superseded: the JSON mode decoder truncated a multi step answer at its first newline and dropped the citations. |
+| `a3a1d3fd-01fb-4e6d-9829-546f91168b39` | Delimited plain text answer path, with the citation allowlist ids listed in the prompt. |
+| `64a31d1f-e296-4642-8a3c-9f59fbe393ca` | The permitted citation ids moved to the end of the prompt, next to the question, so the model cites the source it used. |

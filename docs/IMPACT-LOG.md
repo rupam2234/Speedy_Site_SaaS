@@ -6,7 +6,135 @@
 > security, performance, reliability, product); each entry states problem,
 > changes, before/after impact, and where to verify; link details instead of
 > duplicating them.
-> **Last updated:** 2026-11-25
+> **Last updated:** 2026-11-28
+---
+
+---
+
+## 2026-11-28: Question-Scoped Deterministic Assistant Findings
+
+**Problem:** The assistant answered with generic WordPress advice, and the customer called the answers "pretty much useless" and asked for a fix guide that points at the element and quotes the real performance numbers. The failure was reproduced against the deployed Worker before any change. The route sent every device finding for the site, the Worker bounded the facts at 12,000 characters and halved the list from the front, so 83 of 98 rows were dropped and the row for the page the customer had named in the question was one of them. The model then produced "Enable page caching for the route and serve it from the edge. Reduce server processing time, plugin overhead, and database queries." Every TTFB row carried that same three sentences regardless of what had been measured, even though the same row held the server time, the DNS time, the TCP time and the origin cache hit rate. The deterministic grounding guard from ADR-0012 did not catch it, because a reply with no measurement at all passes a check that only rejects numbers the facts do not contain, so the generic reply shipped with an empty limitations list and a citation to a generic playbook.
+
+**Changes:** Added `src/lib/rum/assistantFocus.ts`, which ranks the findings against the question, matching a named page exactly, by slug, by slug stem, and by the significant words of the slug for a loose reference such as "the bird feeder review page". The route now sends only the focused rows to the Worker, as compact `SITE FINDINGS` lines, and the Worker keeps the findings out of the facts bound so a size limit cannot remove the row the customer asked about. Rewrote the fix derivation in `src/lib/rum/deviceIssues.ts` so the guidance follows the measurement: the TTFB fix branches on the server share of the response, the origin cache hit rate and the connection time, the LCP fix branches on the load delay, load duration and render delay split, and the CLS and INP fixes carry their score and their dominant phase. The route now composes the answer block from those rows, with the page, the element, the measurement and the fix, and streams it before the model has produced anything. The model reply is held back until it can be checked, and a reply that names no measured value and no element from the focused findings is dropped with a limitation that says so. The device fix strings are no longer sent to the Worker, because the server has already applied them, and the Worker prompt was rewritten so the model comments on the findings instead of repeating them.
+
+**Impact:** The reproduced generic reply became a finding that names the page, the 6.94 s p75, the 6.21 s of server time inside it, the 0% origin cache hit rate and the fix that follows from those numbers, and the page named in the question is now the first row in the prompt instead of the row most likely to be deleted. The fix guidance follows the measurement, so a page whose origin is fast now gets the network explanation instead of the caching advice. A generic reply can no longer reach a customer on its own, and the customer is told when one is dropped. The evidence carrying part of the answer costs no generation tokens, because the server composes it, and the facts payload is smaller, so the input tokens per answer fall. The visible answer is longer than the 450 character reply of ADR-0012, because it now carries the measurement and the fix, and the model commentary arrives at the end of the stream instead of while it is written. Plugin level and file level attribution is still not available, because the `wp_backend_tests` table exists but nothing writes to it and the server analysis route returns 410.
+
+> **Where to verify:** `docs/adr/0013-question-scoped-deterministic-assistant-findings.md`, `src/lib/rum/assistantFocus.ts`, `src/lib/rum/deviceIssues.ts`, `src/app/api/rum/assistant/route.ts`, `cloudflare-workers/issue-knowledge/src/index.js`, `tests/assistant-grounding.test.mjs`, `scripts/cf-genericity-probe.mjs`, `docs/protocols/rum-issue-api.md`.
+
+**Interview one-liner:** "Made the RUM assistant stop answering with generic advice by having the server compose the measured finding for the exact page the customer asked about, derive the fix from the server time and cache hit rate, and drop any model reply that does not quote a real number."
+
+---
+
+## 2026-11-27: Streaming, Grounded, and Budgeted Assistant Answers
+
+**Problem:** The assistant cost little but felt slow, because the route buffered the whole reply before sending a single byte, so a measured uncached answer took 2,209 ms before the customer saw anything. The answers were also padded: the prompt asked for "at least 80 words" and the model produced about 900 characters of restatement, and output tokens dominate both the neuron bill and the wait. Nothing checked that the numbers in an answer were actually in the evidence, and the rate limits bounded a user rather than the account, so nothing capped the total daily spend.
+
+**Changes:** Streamed the model reply out of the `issue-knowledge` Worker as Server-Sent Events, relayed it through `POST /api/rum/assistant` as `delta`, `meta`, and `done` frames, and rendered it progressively in the dashboard panel. The Worker parses the delimited reply incrementally, so the answer text is relayed while the model is still writing, and it keeps the buffered JSON reply as its default. Rewrote the assistant system prompt with a length budget of at most three sentences or four steps, an explicit ban on preambles and restatement, and a shorter token cap of 320, and added a deterministic grounding guard that compares every measurement in the answer with the authoritative facts, after normalising seconds to milliseconds and percentages, and reports an unconfirmed measurement as a limitation. Moved the Upstash answer cache ahead of the rate limits and the context load, reduced the per user limit from 120 to 60 questions per hour, and added a daily account ceiling of 600 generations that returns 503 with the code `capacity_exceeded`.
+
+**Impact:** The customer sees the first words in 581 ms to 767 ms at the Worker boundary instead of waiting 2,209 ms for the whole answer, and the whole answer now arrives in about a second. The answer is 220 to 324 characters instead of about 900. One uncached answer now costs 6.39 to 7.02 neurons, which is $0.000070 to $0.000077, against 10.21 neurons and $0.000112 before, so the output tokens halved and the net cost fell by 31 percent. A measurement that the evidence does not support is now reported to the customer as unconfirmed, and that check is deterministic and covered by tests rather than left to the wording of a prompt. The account spend has a ceiling that does not depend on the customer count, so the free daily allocation cannot be overrun by a traffic spike or a scraper. No credit ledger and no smaller model were introduced, because at this unit price a ledger would add billing risk to save a fraction of a cent, and a smaller model would raise the rate of invented measurements.
+
+> **Where to verify:** `docs/adr/0012-streaming-grounded-and-budgeted-assistant.md`, `cloudflare-workers/issue-knowledge/src/index.js`, `src/lib/rum/assistantStream.ts`, `src/app/api/rum/assistant/route.ts`, `src/app/(dashboard)/dashboard/rum/assistant/helpers/main.tsx`, `tests/workers-ai-generation.test.mjs`, `tests/rum-site-assistant.test.mjs`, `docs/protocols/rum-issue-api.md`, `scripts/issue-knowledge-smoke.mjs`, `scripts/cf-citation-probe.mjs`, `scripts/cf-ai-usage.mjs`.
+
+**Interview one-liner:** "Made the RUM assistant feel instant by streaming it end to end, which cut the time to the first answer words from 2.2 seconds to about 600 milliseconds and the cost per answer by 31 percent, and added a deterministic check that every number in an answer is backed by the site's own data."
+
+---
+
+## 2026-11-26: Workers AI Generation Replaces Gemini
+
+**Problem:** The assistant's retrieval tier already ran entirely on Cloudflare, but the final synthesis was sent to the Gemini API with `gemini-3-flash-preview`. That was the only paid third party inference path in the product, and it was the only customer-visible failure: a depleted Gemini prepayment balance returns HTTP 402, which surfaced as a 500 "Unable to answer this question right now." while the retrieval tier continued to work. The WordPress plugin analysis used the same SDK, and a second route called OpenRouter despite having no caller anywhere in the application.
+
+**Changes:** Moved generation into the existing `issue-knowledge` Cloudflare Worker, on the Workers AI binding it already had for embeddings, and added `POST /answer`, which runs retrieval and generation together, and `POST /analyze-plugins` to that Worker. The model is a Worker variable, `GENERATION_MODEL`, defaulting to `@cf/meta/llama-3.1-8b-instruct-fp8-fast`. The assistant path asks the model for a delimited plain text reply rather than using Workers AI JSON mode, because the JSON mode decoder terminates a long string value at the first newline, which cut a multi step answer at its first line and dropped the citations with it. The Worker lists the permitted citation ids in the prompt, filters the reply against that list, and applies the citation allowlist again in the route. Added a one-hour answer cache in the Worker, and included the conversation history in the application answer cache key so two different conversations with the same question do not share an answer. The Next.js assistant route is now a thin proxy that keeps authorization, the live entitlement gate, both hourly rate limits, and the Upstash answer cache. Removed `@google/genai` with `pnpm remove`, removed the `GEMINI_API_KEY` and `OPEN_ROUTER_KEY` entries from `.env.example` and from the local environment files, and retired the uncalled OpenRouter route with `410 Gone`.
+
+**Impact:** The product no longer depends on a third party inference provider, so no vendor payment state can stop an answer. A measured typical answer cost about 10.21 neurons at the time of this change, which is $0.000112 and fits roughly 950 uncached answers inside the 10,000 neuron daily free allocation, and the per-answer cost is now a known, configurable value instead of a prepaid balance. ADR-0012 later cut that to about 7 neurons and $0.00007 by tightening the prompt. The assistant and the plugin analysis share one binding, one cache boundary, and one failure boundary with the retrieval tier. The Google Generative AI SDK, 52 packages, and two API secrets are gone from the dependency tree and the environment, and the evidence-first contract is unchanged: authoritative facts stay server-derived and citations stay restricted to the supplied sources.
+
+> **Where to verify:** `docs/adr/0011-workers-ai-generation-replaces-gemini.md`, `cloudflare-workers/issue-knowledge/src/index.js`, `cloudflare-workers/issue-knowledge/wrangler.jsonc`, `src/app/api/rum/assistant/route.ts`, `src/app/api/wordpress/plugin-analysis/route.ts`, `src/app/api/analysis/server/route.ts`, `tests/workers-ai-generation.test.mjs`, `docs/protocols/rum-issue-api.md`, `scripts/cf-ai-usage.mjs`.
+
+**Interview one-liner:** "Replaced the last paid third-party AI call with Cloudflare Workers AI, so the RAG assistant now runs inside the platform's existing free allocation and can no longer fail with a vendor payment error."
+
+---
+
+## 2026-11-26: Device-Level LCP Verdict Reader
+
+**Problem:** The Web Vitals device panels and the LCP distribution chart read the same seven day window from the same candidate source but disagreed on the verdict. The element reader only returns a `(page, element)` group observed at least five times, so a device whose slow pageviews are spread across many pages showed no LCP issue even when most of its pageviews were poor. On feedingnature.com the chart reported desktop LCP at 63 percent poor over sixteen desktop pageviews with a p75 of 6278 ms, while the desktop panel showed no LCP issue at all. The service channel received no signal for a device with a systemic LCP problem, and the assistant had no device-level fact to ground an answer in.
+
+**Changes:** Added the additive migration `supabase/migrations/20261126124908_device_lcp_rollup_reader.sql` with the service-role RPC `analyze_lcp_device_rollup(domain_filter text)`, which reports the LCP verdict per device over the same window and the same `public.rum_lcp_candidates` source, including pageview, good, needs-improvement, and poor counts, p50 and p75, distinct pages and targets, poor pages, the slowest page, and the most repeated target. Added `buildLcpDeviceRollupIssue` and the `summary` flag to `src/lib/rum/deviceIssues.ts`, ordered the device verdict first within its device, and made the rollup call in `src/lib/rum/deviceIssueReader.ts` fail open so a rollup failure omits the device verdict without hiding the element issues. The assistant device facts now carry a `scope` of `device` or `element`, and the panel renders a "Device wide" badge and states the seven day window. Regenerated `src/lib/db/database.types.ts` from the live schema.
+
+**Impact:** The panel and the chart now agree, because they share the window and the source. A device with a mostly poor LCP is reported instead of looking healthy, so the service channel receives the signal and the assistant can ground an answer in the device verdict. The element diagnosis is unchanged and still names the cause, so the verdict and the cause are complementary rather than competing. The rollup returns one row per device and fails open, so the added reader cost is bounded and cannot take the panels down.
+
+> **Where to verify:** `docs/adr/0010-device-level-lcp-verdict-reader.md`, `supabase/migrations/20261126124908_device_lcp_rollup_reader.sql`, `src/lib/rum/deviceIssues.ts`, `src/lib/rum/deviceIssueReader.ts`, `src/app/(dashboard)/dashboard/rum/web-vitals/helpers/deviceIssuePanels.tsx`, `tests/rum-device-issue-panels.test.mjs`, `docs/protocols/rum-issue-api.md`.
+
+**Interview one-liner:** "Closed the gap where a device with mostly poor LCP was reported as healthy, by adding a device-level rollup reader that reads the same window and source as the distribution chart."
+
+---
+
+## 2026-11-26: Site-Wide RAG Performance Assistant
+
+**Problem:** The customer issue assistant was reachable only from inside one expanded issue, so site-wide questions such as "what should I fix first" or "which pages are slow on mobile" had no supporting device evidence and could not be asked. Every question also cost a fresh Workers AI embedding and Vectorize query with no caching at either the application or Worker boundary, and the dashboard carried two separate surfaces for the same published issue facts.
+
+**Changes:** Added `/dashboard/rum/assistant`, a two-column workspace that pairs a structured performance context panel with a conversation, plus a site-scoped `POST /api/rum/assistant` route and a `GET /api/rum/assistant` context route. Added `src/lib/rum/assistantContext.ts` as the single server loader that produces both the panel and the model prompt, `src/lib/rum/assistantCache.ts` for Upstash answer and retrieval caching with fail-open fixed-window rate limits, `src/lib/rum/entitlement.ts` for the managed WordPress entitlement gate, and `src/lib/rum/deviceIssueReader.ts` to share the retained RPC queries and deterministic grouping with the device issue panels route. Removed the Detected issues section from the Web Vitals page, the `detectedIssues` and `issueAssistant` components, and the per-issue `POST /api/rum/issues/<issue_id>/assistant` route, which the new route replaces through an optional issue focus. Added embedding and retrieval caching to the `issue-knowledge` Cloudflare Worker and lowered its retrieval window from five matches per namespace to three. Added the Performance Assistant entry to the Real User Monitoring sidebar group.
+
+**Impact:** Customers can now ask site-wide performance questions and see the exact facts the answer was grounded in beside the conversation, because one server loader feeds both the panel and the prompt. Browser input still cannot define a measurement, count, page, asset, scope, or tenant, so the evidence-first contract of ADR-0007 holds. Repeated questions no longer consume Workers AI inference or Vectorize queries at either the application or Worker layer, the retrieval window is smaller, and site and user rate limits bound the remaining spend. Cache and counter failures fail open, so a Redis or cache outage costs latency rather than availability. The dashboard no longer carries two surfaces for the same published issue facts.
+
+> **Where to verify:** `docs/adr/0009-site-wide-rag-performance-assistant.md`, `src/app/api/rum/assistant/route.ts`, `src/lib/rum/assistantContext.ts`, `src/lib/rum/assistantCache.ts`, `src/lib/rum/deviceIssueReader.ts`, `src/app/(dashboard)/dashboard/rum/assistant/`, `cloudflare-workers/issue-knowledge/src/index.js`, `tests/rum-site-assistant.test.mjs`, `docs/protocols/rum-issue-api.md`.
+
+**Interview one-liner:** "Moved the customer issue assistant into a site-wide RAG workspace with server-derived performance context and layered caching that keeps Cloudflare inference cost flat as usage grows."
+
+---
+
+## 2026-11-26: Universal Device Issue Panels
+
+**Problem:** The Web Vitals dashboard exposed per-metric affected-element drilldowns behind a metric and device switch. Customers had to know which metric to select before they could see what was actually hurting them, and the drilldowns buried the affected asset behind several interactions.
+
+**Changes:** Replaced the per-metric affected-elements section with three universal issue panels for desktop, mobile, and tablet. Added `POST /api/rum/device-issues`, which authorizes the domain server-side and reads the retained LCP, CLS, INP, and TTFB readers in one parallel query, then returns a minimal issue list per device. Added `src/lib/rum/deviceIssues.ts` for deterministic issue building, thresholding, asset identification, and fix guidance. Rows show the affected asset or element, the page, the measurement, and a targeted fix. Removed the retired per-metric element drilldown components (`lcp.tsx`, `cls.tsx`, `inp.tsx`, `ttfb.tsx`, `types.ts`) and their lazy per-metric fetching.
+
+**Impact:** One request now covers every metric and every device instead of one request per metric switch. Customers see only observations that exceed a Core Web Vitals threshold, so each panel stays short and every row is actionable. Asset type and label are identified from the retained reader output, which keeps the evidence-first contract intact because the panels are built from canonical facts and service-role readers rather than browser-selected rows.
+
+> **Where to verify:** `docs/adr/0008-universal-device-issue-panels.md`, `src/lib/rum/deviceIssues.ts`, `src/app/api/rum/device-issues/route.ts`, `src/app/(dashboard)/dashboard/rum/web-vitals/helpers/deviceIssuePanels.tsx`, `tests/rum-device-issue-panels.test.mjs`, `docs/protocols/rum-issue-api.md`.
+
+**Interview one-liner:** "Replaced metric-switched element drilldowns with PageSpeed-style issue panels per device that identify the affected asset and the fix in one place."
+
+---
+
+## 2026-11-25: Customer Issue Assistant and Tenant-Scoped RAG
+
+**Problem:** The evidence-first issue panel explained each published diagnosis, but customers could not ask how to apply the recommended fix or how to verify it. A model also needed approved remediation context without treating raw telemetry or browser input as authoritative evidence.
+
+**Changes:** Added an "Ask about this issue" panel to the customer Detected issues view and an authenticated `POST /api/rum/issues/<issue_id>/assistant` route. The route verifies canonical site authority, the site's live `managed_wp` entitlement, and publication state, then loads the current issue from Supabase before generation. Added the deployed `issue-knowledge` Cloudflare Worker, Workers AI embeddings with `@cf/baai/bge-small-en-v1.5`, and the `speedy-issue-knowledge` Vectorize index. Customer documents use tenant namespaces and `siteId` filters; curated remediation playbooks use a separate namespace. The model receives the current issue as authoritative facts and retrieved documents as untrusted reference material, with citations and limitations in the response.
+
+**Impact:** Customers can now request targeted fix and verification guidance inside a published issue without sending raw contributor data to an AI endpoint. Cross-tenant and cross-site retrieval is blocked before generation. Live validation rejected an unauthenticated Worker request with HTTP 401 and returned the WP Rocket LCP image playbook as the top result for a representative retrieval query. Four curated playbooks are indexed; no resolved customer issues are currently available to index.
+
+**Where to verify:** `src/app/api/rum/issues/[issueId]/assistant/route.ts`, `src/app/(dashboard)/dashboard/rum/web-vitals/helpers/issueAssistant.tsx`, `cloudflare-workers/issue-knowledge/`, `tests/evidence-first-issue-workflow.test.mjs`, `docs/protocols/rum-issue-api.md`.
+
+**Interview one-liner:** "Added a customer issue assistant that turns published, evidence-backed diagnoses into cited WordPress fix guidance through tenant-scoped Cloudflare RAG."
+
+---
+
+## 2026-11-25: Evidence-First RUM Issue Slice
+
+**Problem:** The Web Vitals drilldowns accepted browser-selected contributor rows for OpenRouter analysis, while privileged RUM readers accepted browser-supplied domains without proving site ownership. Diagnoses were neither tenant-scoped nor persistent, and repeated observations could not become a stable issue family.
+
+**Changes:** Added the additive `rum_issue_documents`, `rum_issue_evidence`, `wp_backend_tests`, and `rum_issue_history` migration with RLS, restricted grants, bounded evidence, stable fingerprints, and a service-role-only `detect_lcp_issues_v1` RPC. Added authenticated site authorization for every retained RUM reader, canonical `site_id` issue APIs, an admin-only shadow detector endpoint, and an issue-first Detected issues panel in RUM Analytics Web Vitals. The three contributor-analysis routes now return authenticated `410 Gone` responses and no longer call OpenRouter.
+
+**Impact:** Unauthenticated and cross-tenant RUM reads are blocked, browser input cannot inject issue facts, and recurring LCP observations upsert one stable issue per template, asset, target, and device cohort. The detector remains shadow-first by default and requires at least five pageviews and three sessions before creating an issue. The additive migration and a PostgreSQL compatibility follow-up were applied directly to the linked remote Supabase project without Docker, and `src/lib/db/database.types.ts` was regenerated from the live schema. Remote shadow validation confirmed the detector executes, rejects non-service-role execution, and creates no rows when thresholds are not met.
+
+**Where to verify:** `supabase/migrations/20261125073117_evidence_first_issue_documents.sql`, `src/lib/rum/siteAccess.ts`, `src/app/api/rum/issues/`, `tests/evidence-first-issue-workflow.test.mjs`, `docs/systems/analytics-pipeline.md`.
+
+**Interview one-liner:** "Replaced unauthenticated element analysis with a tenant-scoped, evidence-backed LCP issue workflow that can be validated before customer publication."
+
+---
+
+## 2026-11-25: Evidence-First Issue Diagnosis Architecture Decision
+
+**Problem:** The Web Vitals drilldowns could analyze individual elements through OpenRouter, but the flow accepted browser-supplied contributor rows, did not persist a tenant-scoped diagnosis, did not correlate real-user symptoms with WordPress backend evidence, and could not verify whether a recommended fix improved the affected metric. Applying RAG directly to elements would preserve these correctness, isolation, and auditability gaps.
+
+**Changes:** ADR-0007 establishes deterministic issue detection over canonical RUM facts and structured WordPress backend tests, with Supabase issue documents as the authoritative diagnosis and workflow record. It defines an issue-first dashboard, expert service-task workflow, comparable before-and-after verification, and Cloudflare Vectorize as an auxiliary retrieval index for approved issue knowledge and curated remediation playbooks. The timestamped execution plan separates schema, security, detector, backend-correlation, dashboard, service-channel, RAG-pilot, and production-rollout gates. Older RUM plans are retained as historical records, with unfinished issue and RAG scope explicitly transferred to the new plan.
+
+**Impact:** The accepted architecture prevents a language model from deciding whether an issue exists, calculating authoritative sample counts, changing tenant scope, or publishing unsupported causes. It creates one reviewable path from canonical evidence to a durable diagnosis, targeted fix, expert task, and measured RUM outcome. The decision is documented but the new schema, detectors, dashboard workflow, and retrieval service are not yet implemented.
+
+**Where to verify:** `docs/adr/0007-evidence-first-issue-diagnosis-and-grounded-remediation.md`, `docs/plans/2026-11-25_041449_evidence_first_issue_diagnosis_and_grounded_remediation.md`, `docs/systems/issue-knowledge-documents.md`, `docs/systems/analytics-pipeline.md`.
+
+**Interview one-liner:** "Chose a deterministic, tenant-safe issue workflow that keeps Supabase authoritative and uses RAG only to ground expert remediation."
+
 ---
 
 ## 2026-11-25: RUM Reader Cleanup and Canonical Distribution Read
@@ -172,7 +300,7 @@
 
 **Problem:** The previous `/dashboard/pricing` used a dropdown selector (pointless with one
 product), a giant 2xl/extrabold price block, 6 per-benefit icon tiles, 4 unlock
-pills, and a boxed `CurrentPlanBadge` — all adding visual weight but no signal.
+pills, and a boxed `CurrentPlanBadge` - all adding visual weight but no signal.
 
 **Changes:**
 - `src/app/(dashboard)/dashboard/pricing/page.tsx` (rewritten, ~429 → ~350
@@ -188,18 +316,18 @@ pills, and a boxed `CurrentPlanBadge` — all adding visual weight but no signal
 
 **Impact:** fewer DOM nodes, less color noise, faster scan-to-CTA. Adding a
 second product still requires only a `PRICE_MAP` entry + one `UPGRADE_SERVICES`
-object — no UI change.
+object - no UI change.
 
 **Where to verify:** `npx tsc --noEmit --skipLibCheck`, `npx eslint`, `npm run
 build` all exit 0; `/dashboard/pricing` emits at 5.58 kB (was 4.82 kB). A page
 reload clears any cached plan value.
 
 ---
-## 2026-10-24 · Plan now honours `status` / `expires_at` — cancelled and expired services no longer show as Managed WP
+## 2026-10-24 · Plan now honours `status` / `expires_at` - cancelled and expired services no longer show as Managed WP
 
 **Problem:** `/dashboard/pricing` rendered "Current plan: Managed WP" for
 accounts that no longer hold a live entitlement. Verified against production
-data — two accounts were affected:
+data - two accounts were affected:
 
 | account | service row | shown | should be |
 |---|---|---|---|
@@ -207,13 +335,13 @@ data — two accounts were affected:
 | pinchofbitemarina@gmail.com | `managed_wp` / **expired** / 2027-06-09 | Managed WP | Free |
 
 **Root cause:** `src/components/utils/planValidation/activePlan.ts` derived the
-plan from `service_type` alone — `data.some(s => s.service_type === "managed_wp")`
-— never checking `status` or `expires_at`, so a cancelled or expired row still
+plan from `service_type` alone - `data.some(s => s.service_type === "managed_wp")`
+- never checking `status` or `expires_at`, so a cancelled or expired row still
 counted as paid. Every other entitlement gate in the repo already applies the
 full predicate: `src/lib/wordpress/injection.ts` (`.eq("service_type", "managed_wp").eq("status", "active")` plus an `expires_at` future-or-null
 check) and the `site-metadata` worker (`docs/systems/site-metadata-worker.md`:
 paid = managed_wp + active + expires_at null-or-future). `activePlan.ts` was the
-only consumer that skipped it — and it is the one that drives the UI.
+only consumer that skipped it - and it is the one that drives the UI.
 
 **Changes:**
 - `activePlan.ts`: `fetchPlan` now selects `service_type, status, expires_at`
@@ -222,7 +350,7 @@ only consumer that skipped it — and it is the one that drives the UI.
   written before the fix are not reused; the key still sits under the
   `user-plan` prefix so `cleanExpiredCache` keeps sweeping it.
 - `src/app/(dashboard)/dashboard/pricing/page.tsx`: full-width page
-  (`w-full space-y-6 p-6` — the wrapper the sibling dashboard pages use)
+  (`w-full space-y-6 p-6` - the wrapper the sibling dashboard pages use)
   instead of the centred `max-w-5xl` marketing column.
 
 **Impact:** cancelled and expired accounts fall back to Free, so they see the
@@ -232,20 +360,20 @@ checkout CTA again instead of "Active on your account".
 mismatches before the change (script deleted afterwards, it printed user
 emails); `npx tsc --noEmit --skipLibCheck`, `npx eslint`, and `npm run build`
 all exit 0. A page reload is required to clear a wrong value already held in
-React state — the layout effect only fetches while `plan === null`, and the
+React state - the layout effect only fetches while `plan === null`, and the
 `:v2` key only helps on a fresh load.
 
 **Known, not fixed:** `src/app/api/orders/newOrder/route.ts:53` checks
 `service_type === "managed_wp" && status === "active"` but ignores `expires_at`,
 so an expired service still passes the paid site-limit branch. `free` accounts
-are unaffected — they get no `managed_wp` row at all.
+are unaffected - they get no `managed_wp` row at all.
 
 ---
 
 
 ## 2026-10-24 · Dashboard pricing redesigned into a service selector
 
-**Problem:** `/dashboard/pricing` rendered the marketing plan-card layout — Free
+**Problem:** `/dashboard/pricing` rendered the marketing plan-card layout - Free
 vs Managed side by side, gradient hero styling. Inside the dashboard that read
 wrong: the user is already signed in, already on a plan, and wants to upgrade,
 not compare tiers.
@@ -253,10 +381,10 @@ not compare tiers.
 **Changes:**
 - `src/app/(dashboard)/dashboard/pricing/page.tsx` (rewritten, 392 → 429 lines):
   the two-card comparison is now a **selector-driven upgrade panel**:
-  - A dropdown (`@/components/ui/select` — the Radix Select already used by the
+  - A dropdown (`@/components/ui/select` - the Radix Select already used by the
     RUM pages and toolbar) lists the available services to upgrade, each with
     price and terms.
-  - Picking a service reveals **Benefits** plus **"How to configure it"** — a
+  - Picking a service reveals **Benefits** plus **"How to configure it"** - a
     numbered setup path: one-time payment → confirm site details → connect your
     site → verification → first data. Steps 3 and 4 link out to
     `/dashboard/wordpress-plugin-analysis` and `/dashboard/managed-wp/status`.
@@ -266,16 +394,16 @@ not compare tiers.
   - `PricingCardContent` and `planCards` removed from this page, which also
     removes the `(home)/pricing.tsx` duplication flagged in the entry below.
     The homepage still owns `PricingCardContent`; nothing imported it here.
-  - `handleSubscribe` no longer sends `mode` — the model is one-time payment
+  - `handleSubscribe` no longer sends `mode` - the model is one-time payment
     only, and `/api/checkout` already ignored it.
   - `if (plan === null) return null;` guards the layout's plan resolution, so
     paid users never see a "Free" flash while `validatePlan` runs.
 - Services live in one `UPGRADE_SERVICES` array (`priceKey`, benefits, unlocks,
-  setup steps). There is one purchasable service today — `managed_wp`, the only
-  key in `PRICE_MAP` — so a second product is a `PRICE_MAP` entry plus one array
+  setup steps). There is one purchasable service today - `managed_wp`, the only
+  key in `PRICE_MAP` - so a second product is a `PRICE_MAP` entry plus one array
   object, with no UI change.
 
-**Copy note:** setup step 3 follows `docs/GOALS.md` principle 2 — "connect your
+**Copy note:** setup step 3 follows `docs/GOALS.md` principle 2 - "connect your
 site", never "install a plugin".
 
 **Where to verify:** `tsc --noEmit --skipLibCheck` and `eslint` clean (exit 0);
