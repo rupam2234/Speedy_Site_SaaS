@@ -10,6 +10,7 @@ interface Expert {
   isAvailable: boolean;
   rrPosition: number;
   activeLoad: number;
+  inviteAccepted: boolean;
 }
 
 export default function AdminExperts() {
@@ -18,6 +19,7 @@ export default function AdminExperts() {
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteCapacity, setInviteCapacity] = useState(10);
   const [inviting, setInviting] = useState(false);
+  const [resendingId, setResendingId] = useState<string | null>(null);
   const [autoAssignEnabled, setAutoAssignEnabled] = useState(true);
   const [autoAssignLoading, setAutoAssignLoading] = useState(true);
 
@@ -84,6 +86,25 @@ export default function AdminExperts() {
       toast.error(e.message);
     } finally {
       setInviting(false);
+    }
+  };
+
+  const resendInvite = async (expert: Expert) => {
+    if (!expert.email) return;
+    setResendingId(expert.expertId);
+    try {
+      const res = await fetch("/api/admin/experts/invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: expert.email, resend: true }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message);
+      toast.success(`Invite resent to ${expert.email}`);
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setResendingId(null);
     }
   };
 
@@ -192,6 +213,7 @@ export default function AdminExperts() {
             <thead>
               <tr className="border-b bg-muted/50 text-left">
                 <th className="px-4 py-3 font-medium">Email</th>
+                <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 font-medium">Active load</th>
                 <th className="px-4 py-3 font-medium">Capacity</th>
                 <th className="px-4 py-3 font-medium">Available</th>
@@ -201,6 +223,28 @@ export default function AdminExperts() {
               {experts.map((expert) => (
                 <tr key={expert.expertId} className="border-b last:border-0">
                   <td className="px-4 py-3">{expert.email ?? expert.expertId}</td>
+                  <td className="px-4 py-3">
+                    {expert.inviteAccepted ? (
+                      <span className="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
+                        Accepted
+                      </span>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200">
+                          Pending
+                        </span>
+                        {expert.email && (
+                          <button
+                            onClick={() => resendInvite(expert)}
+                            disabled={resendingId === expert.expertId}
+                            className="border rounded px-2 py-0.5 text-xs font-medium hover:bg-muted disabled:opacity-50"
+                          >
+                            {resendingId === expert.expertId ? "Sending..." : "Resend invite"}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     <span className={expert.activeLoad >= expert.capacity ? "text-red-500 font-medium" : ""}>
                       {expert.activeLoad} / {expert.capacity}

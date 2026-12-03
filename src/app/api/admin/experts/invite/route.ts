@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
   if (gate.response) return gate.response;
 
   try {
-    const { email, capacity } = await req.json();
+    const { email, capacity, resend } = await req.json();
 
     if (!email || typeof email !== "string" || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
       return NextResponse.json({ message: "Valid email required" }, { status: 400 });
@@ -20,11 +20,8 @@ export async function POST(req: NextRequest) {
 
     const supabase = worker;
 
-    // create auth user; Supabase emails an invite link automatically
-    const { data: authData, error: authError } = await supabase.auth.admin.createUser({
-      email,
-      email_confirm: true,
-      user_metadata: { role: "expert" },
+    const { data: authData, error: authError } = await supabase.auth.admin.inviteUserByEmail(email, {
+      data: { role: "expert" },
     });
 
     if (authError) {
@@ -33,6 +30,10 @@ export async function POST(req: NextRequest) {
     }
 
     const expertId = authData.user!.id;
+
+    if (resend) {
+      return NextResponse.json({ message: "Invite resent", expertId }, { status: 200 });
+    }
 
     // profile row is created by the on_auth_user_created trigger; make sure
     // its role is 'expert' (default trigger inserts role = 'user')

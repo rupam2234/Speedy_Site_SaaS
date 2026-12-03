@@ -38,6 +38,17 @@ export async function GET() {
     const loadByExpert: Record<string, number> = {};
     for (const row of loads ?? []) loadByExpert[row.expert_id] = (loadByExpert[row.expert_id] ?? 0) + 1;
 
+    const authResults = await Promise.all(
+      expertIds.map((id: string) => worker.auth.admin.getUserById(id))
+    );
+    const acceptedById: Record<string, boolean> = {};
+    for (const res of authResults) {
+      const user = res.data?.user;
+      if (user?.id) {
+        acceptedById[user.id] = Boolean(user.email_confirmed_at || user.last_sign_in_at);
+      }
+    }
+
     const experts = (data ?? []).map((row: any) => ({
       expertId: row.expert_id,
       email: emailById[row.expert_id] || null,
@@ -46,6 +57,7 @@ export async function GET() {
       rrPosition: row.rr_position,
       lastAssignedAt: row.last_assigned_at,
       activeLoad: loadByExpert[row.expert_id] ?? 0,
+      inviteAccepted: acceptedById[row.expert_id] ?? false,
     }));
 
     return NextResponse.json({ experts }, { status: 200 });
