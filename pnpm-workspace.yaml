@@ -5,3 +5,26 @@ allowBuilds:
   sharp: true
   unrs-resolver: true
   vercel: true
+overrides:
+  ajv@>=7.0.0-alpha.0 <8.18.0: ^8.18.0
+  body-parser@>=2.0.0 <2.4.0: ^2.4.0
+  cross-spawn@>=7.0.0 <7.1.0: ^7.1.0
+  echarts@<6.1.0: ^6.1.0
+  esbuild@<=0.24.2: ^0.25.0
+  fast-xml-parser@<=5.12.0: ^5.12.1
+  got@<11.8.5: ^11.8.5
+  minimatch@>=7.0.0 <11.0.1: ^11.0.1
+  minimatch@>=7.4.0 <=11.0.7: ^11.0.8
+  next@<=15.5.28: ^15.5.29
+  next@>=15.0.0-canary.0 <15.4.7: ^15.4.10
+  next@>=15.3.0-canary.0 <15.3.9: ^15.3.9
+  node-fetch@<2.6.7: ^2.6.7
+  path-to-regexp@>=4.0.0 <6.3.0: ^6.3.0
+  postcss@<=8.5.22: ^8.5.23
+  proxy-addr@>=1.1.0 <2.0.8: ^2.0.8
+  qs@>=6.7.0 <=6.16.0: ^6.16.1
+  semver@>=6.0.0 <6.3.1: ^6.3.1
+  sharp@<0.35.5: ^0.35.5
+  source-map-js@>=1.0.0 <1.2.2: ^1.2.2
+  tar@<8.0.2: ^8.0.2
+  ws@>=8.0.0 <8.23.0: ^8.23.0
