@@ -188,9 +188,16 @@ export default function Main() {
     const metricKey = activeMetric?.toLowerCase() as MetricKey;
 
     return historyData.rum_history_data.map((x: any) => {
-      const raw = Number(
-        x?.[metricKey]?.[selectedDevice?.toLowerCase()]?.[rumDistribution],
-      );
+      const rawValue =
+        x?.[metricKey]?.[selectedDevice?.toLowerCase()]?.[rumDistribution];
+      if (rawValue === null || rawValue === undefined) {
+        return [x.day, null];
+      }
+
+      const raw = Number(rawValue);
+      if (!Number.isFinite(raw)) {
+        return [x.day, null];
+      }
 
       const capped = winsorize(
         raw,
