@@ -14,8 +14,8 @@ Speedy Site is a **WordPress performance optimization service powered by real us
 
 ## 1. Subsystem Boundaries & Verification
 Use root automation to execute standard quality gates across subsystems:
-- **Quality Check**: Run `make check` (runs frontend linter).
-- **Generated Types Are Read-Only**: Never edit `src/types/database.types.ts` directly. Update schemas/migrations and run `make types`.
+- **Quality Check**: Run `pnpm run lint` (runs frontend linter).
+- **Generated Types Are Read-Only**: Never edit `src/lib/db/database.types.ts` directly. Update schemas/migrations and regenerate via `./node_modules/.bin/supabase gen types typescript --local > src/lib/db/database.types.ts`.
 - **Environment & Secrets**: Never hardcode secrets or credentials; always read from environment variables. Never commit `.env` files. Reference `.env.example`.
 - **Protected Branches**: Never push directly to `main`. Push changes through a feature branch and merge cleanly.
 - **Database Migrations**: Never manually construct static timestamp prefixes (e.g. `...000001`). Always use 14-digit UTC timestamps (`YYYYMMDDHHMMSS_<name>.sql`) generated via `pnpm run db:new <name>` or `date -u +"%Y%m%d%H%M%S"`. Migration timestamps must be strictly monotonic.

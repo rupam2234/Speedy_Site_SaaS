@@ -1,8 +1,8 @@
 # RUM Hot and Cold History Retention
 
-> **Status:** 🔴 INCOMPLETE / PLANNED
+> **Status:** 🟡 IN PROGRESS
 > **Created:** 2026-11-25 02:24:36 UTC
-> **Updated:** 2026-11-25 02:24:36 UTC
+> **Updated:** 2026-12-04 05:37:00 UTC
 > **Related ADRs:** [ADR-0006](../adr/0006-hot-cold-rum-history-retention.md), [ADR-0007: Evidence-First Issue Diagnosis and Grounded Remediation](../adr/0007-evidence-first-issue-diagnosis-and-grounded-remediation.md)
 > **Prerequisite:** ADR-0005 focused RUM dashboard and data retirement
 
@@ -52,10 +52,10 @@ have closed. Raw deletion is blocked until snapshot parity succeeds.
 
 ### Phase 2: Define Cold Snapshot Schema
 
-- [ ] Add a daily snapshot table keyed by domain, UTC day, device, and metric.
-- [ ] Store sample counts and required percentiles as numeric columns.
-- [ ] Add finalization and correction metadata.
-- [ ] Add foreign keys, indexes, constraints, and restricted grants.
+- [x] Add a daily snapshot table keyed by domain, UTC day, device, and metric.
+- [x] Store sample counts and required percentiles as numeric columns.
+- [x] Add finalization and correction metadata.
+- [x] Add foreign keys, indexes, constraints, and restricted grants.
 - [ ] Regenerate generated database types through `make types`.
 
 ### Phase 3: Build Snapshot Function

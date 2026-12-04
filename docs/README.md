@@ -23,11 +23,11 @@ The workspace includes automated scripts and quality gates to verify code qualit
 
 | Command | Description |
 | :--- | :--- |
-| `make check` | Run frontend linter quality gate (`next lint`) |
-| `make build` | Build production Next.js bundle |
-| `make types` | Regenerate Supabase TypeScript definitions |
-| `make migrate-status` | Display status of applied and pending SQL migrations |
-| `make dev` | Start dev server locally |
+| `pnpm run lint` | Run frontend linter quality gate (`next lint`) |
+| `pnpm run build` | Build production Next.js bundle |
+| `./node_modules/.bin/supabase gen types typescript --local > src/lib/db/database.types.ts` | Regenerate Supabase TypeScript definitions |
+| `supabase migration list` | Display status of applied and pending SQL migrations |
+| `pnpm run dev` | Start dev server locally |
 
 ---
 

@@ -28,7 +28,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const { data: rum_history_data, error: rum_history_error } =
+    const { data: raw_history_data, error: rum_history_error } =
       await worker.rpc("get_rum_history", {
         p_domain: access.site.domainName,
         p_from: date_from,
@@ -39,7 +39,11 @@ export async function POST(req: Request) {
       throw new Error(rum_history_error.message ?? "Error fetching rum history data")
     }
 
-    return Response.json({ rum_history_data }, { status: 200 });
+    const rows = Array.isArray(raw_history_data) ? raw_history_data : [];
+    const distributions = rows[0]?.distributions ?? [];
+    const rum_history_data = rows.map(({ distributions: _d, ...rest }) => rest);
+
+    return Response.json({ rum_history_data, distributions }, { status: 200 });
   } catch (err: any) {
     return Response.json(
       { message: err.message || "Unexpected error" },

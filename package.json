@@ -4,7 +4,7 @@
   "private": true,
   "packageManager": "pnpm@11.28.8",
   "scripts": {
-    "clean": "powershell -Command \"Remove-Item -Recurse -Force .next\"",
+    "clean": "node -e \"require('fs').rmSync('.next', { recursive: true, force: true })\"",
     "cleandev": "pnpm run clean && next dev",
     "dev": "next dev --turbopack",
     "build": "next build",
@@ -16,7 +16,7 @@
     "smoke:assistant": "node --import ./tests/register.mjs scripts/issue-knowledge-smoke.mjs",
     "rum:phase0": "node scripts/rum-phase0-inventory.mjs && node scripts/rum-phase0-payload.mjs && node scripts/rum-phase0-baseline.mjs",
     "build:extended-vitals": "esbuild scripts/extended-rum.js --bundle --minify --format=iife --outfile=cloudflare-workers/rum/src/rum.txt && esbuild scripts/extended-rum.js --bundle --minify --format=esm --outfile=public/rum.js",
-    "build:journey": "npx esbuild scripts/journey.js --bundle --minify --format=iife --outfile=public/journey.min.js"
+    "build:journey": "esbuild scripts/journey.js --bundle --minify --format=iife --outfile=public/journey.min.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.864.0",

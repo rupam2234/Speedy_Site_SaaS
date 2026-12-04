@@ -35,7 +35,7 @@ curl -sS https://localhost/healthz || tail -n 50 logs/app.jsonl
    ```
 3. **Step 3: Verification & Sanity Check**:
    ```bash
-   make check && curl -sS https://localhost/healthz
+   pnpm run lint && curl -sS https://localhost/healthz
    ```
 
 ---

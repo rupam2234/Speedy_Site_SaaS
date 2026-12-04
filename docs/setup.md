@@ -30,18 +30,16 @@ Ensure the following runtimes and tools are installed on your workstation:
    ```
 3. **Database Initialization**:
    ```bash
-   make db-setup
+   supabase db reset
    ```
 4. **Build Collector Script & Verify Quality Gates**:
    ```bash
    pnpm run build:extended-vitals
-   make check
+   pnpm run lint
    ```
 5. **Start Local Development Server**:
    ```bash
-   make dev
-   # Or rootless multi-container docker dev stack:
-   # make docker-dev
+   pnpm run dev
    ```
 
 ---

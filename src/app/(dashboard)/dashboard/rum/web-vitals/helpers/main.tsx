@@ -81,16 +81,10 @@ export default function Main() {
     const eDate = endDate?.toISOString().split("T")[0];
 
     if (startDate !== undefined || endDate !== undefined) {
-      Promise.all([
-        getRumHistory({
-          startDate: sDate,
-          endDate: eDate,
-        }),
-        getDistribution({
-          startDate: sDate,
-          endDate: eDate,
-        }),
-      ]);
+      getRumHistory({
+        startDate: sDate,
+        endDate: eDate,
+      });
     }
   }, [selectedSite, startDate, endDate]);
 
@@ -174,8 +168,8 @@ export default function Main() {
 
   const { selectedDist, totalEvents } = useMemo(() => {
     const selectedDist =
-      distData?.data
-        .filter((x: any) => x.device_type === selectedDevice?.toLowerCase())
+      distData
+        ?.filter((x: any) => x.device_type === selectedDevice?.toLowerCase())
         .filter((metric: any) => metric.metric === activeMetric) ?? [];
 
     const totalEvents =
@@ -463,6 +457,7 @@ export default function Main() {
       });
 
       setRumHistoryData(response);
+      setDistData(response?.distributions ?? []);
     } catch (error: any) {
       console.error(error.message);
     }
@@ -485,43 +480,6 @@ export default function Main() {
       }
 
       return body;
-    }
-  }
-
-  async function getDistribution({ startDate, endDate }: getRumHistoryProps) {
-    const cacheKey = `rum_dist:${selectedSite}-${startDate}-${endDate}`;
-
-    try {
-      const { response } = await cachedData({
-        fn: getDist,
-        key: cacheKey,
-        session_Storage: true,
-        ttl: 5 * 60 * 1000,
-      });
-
-      setDistData(response);
-    } catch (error: any) {
-      console.error(error.message);
-    }
-
-    async function getDist() {
-      const res = await fetch("/api/rum/distributions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          site: selectedSite,
-          startDate,
-          endDate,
-        }),
-      });
-
-      const data: any = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.message);
-      }
-
-      return data;
     }
   }
 
