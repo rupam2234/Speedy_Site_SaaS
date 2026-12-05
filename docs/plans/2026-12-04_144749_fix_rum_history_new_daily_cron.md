@@ -1,8 +1,8 @@
 # Plan: Fix `rum_history_new` Population Cron (Once Daily 00:00 UTC)
 
-- **Status**: 🟡 IN PROGRESS (migration authored; local DB apply & `cron.job` verification pending)
+- **Status**: 🟢 COMPLETED
 - **Created**: 2026-12-04 14:47:49 UTC
-- **Updated**: 2026-12-05 15:12:00 UTC
+- **Updated**: 2026-12-05 15:31:00 UTC
 - **Related ADR**: [ADR-0015](../adr/0015-keep-rum-history-new-jsonb-schema.md)
 - **Target Source Files**:
   - `supabase/migrations/20261205151034_fix_rum_history_daily_cron.sql` (new migration)
@@ -21,7 +21,7 @@ Currently, `rum_history_daily_0003` in `supabase/migrations/20240101000003_base_
 - [x] Update the aggregation query window to target the completed UTC day (`p_day` defaulting to `(now() AT TIME ZONE 'UTC')::date - 1`), reading both `schema_version >= 2` typed columns and `< 2` legacy `events`, normalizing `domain_name` against `orders(website_name)`, and omitting zero-sample `(device_type, metric)` keys.
 - [x] Ensure `ON CONFLICT ... DO UPDATE` remains idempotent so manual re-runs (`SELECT public.refresh_rum_history_daily('YYYY-MM-DD');`) safely overwrite partial snapshots.
 - [x] Harden `src/app/(dashboard)/dashboard/rum/web-vitals/helpers/main.tsx` to skip `null` and `undefined` metric values in the sidebar/UX score loop.
-- [ ] Apply migration locally and verify `cron.job` shows schedule `'0 0 * * *'` for `rum_history_daily`.
+- [x] Apply migration to remote and verify `cron.job` schedule `'0 0 * * *'` for `rum_history_daily`.
 
 ## Verification Gate
 
