@@ -14,5 +14,5 @@ project_id = "tmpvygehhshrgsqxzaty"
 [studio]
   port = 54323
 
-[inbucket]
+[local_smtp]
   port = 54324
