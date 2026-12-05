@@ -1,5 +1,11 @@
 import { setupDB } from "@/lib/db";
 import { authorizeRumDomain } from "@/lib/rum/siteAccess";
+import type {
+  RumDistributionEntry,
+  RumHistoryDay,
+  RumHistoryResponse,
+  RumMetricByDevice,
+} from "@/app/api/helpers/dataTypes";
 
 const worker = setupDB();
 
@@ -40,10 +46,19 @@ export async function POST(req: Request) {
     }
 
     const rows = Array.isArray(raw_history_data) ? raw_history_data : [];
-    const distributions = rows[0]?.distributions ?? [];
-    const rum_history_data = rows.map(({ distributions: _d, ...rest }) => rest);
+    const distributions = (rows[0]?.distributions ??
+      []) as unknown as RumDistributionEntry[];
+    const rum_history_data: RumHistoryDay[] = rows.map((row) => ({
+      day: row.day,
+      cls: (row.cls ?? {}) as unknown as RumMetricByDevice,
+      fcp: (row.fcp ?? {}) as unknown as RumMetricByDevice,
+      inp: (row.inp ?? {}) as unknown as RumMetricByDevice,
+      lcp: (row.lcp ?? {}) as unknown as RumMetricByDevice,
+      ttfb: (row.ttfb ?? {}) as unknown as RumMetricByDevice,
+    }));
 
-    return Response.json({ rum_history_data, distributions }, { status: 200 });
+    const payload: RumHistoryResponse = { rum_history_data, distributions };
+    return Response.json(payload, { status: 200 });
   } catch (err: any) {
     return Response.json(
       { message: err.message || "Unexpected error" },

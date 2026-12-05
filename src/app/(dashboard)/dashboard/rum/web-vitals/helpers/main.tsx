@@ -12,6 +12,12 @@ import {
 import DeviceIssuePanels from "./deviceIssuePanels";
 import { BadgeInfo, InfoIcon } from "lucide-react";
 import { cachedData, RumWebVitalToolbar } from "@/components/utils";
+import type {
+  RumDevicePercentileStats,
+  RumDistributionEntry,
+  RumHistoryDay,
+  RumHistoryResponse,
+} from "@/app/api";
 
 interface Metric {
   name: string;
@@ -65,8 +71,8 @@ const RUM_CAPS: Record<MetricKey, { min: number; max: number }> = {
 export default function Main() {
   const { selectedSite, selectedDevice, rumDistribution, startDate, endDate } =
     useSiteContext();
-  const [historyData, setRumHistoryData] = useState<any>();
-  const [distData, setDistData] = useState<any>();
+  const [historyData, setRumHistoryData] = useState<RumHistoryResponse>();
+  const [distData, setDistData] = useState<RumDistributionEntry[]>([]);
   const [activeMetric, setActiveMetric] = useState<
     "LCP" | "CLS" | "INP" | "TTFB" | "FCP"
   >("LCP");
@@ -118,10 +124,11 @@ export default function Main() {
         ? historyData.rum_history_data.slice(-7)
         : historyData.rum_history_data;
 
-    slicedData.forEach((x: any) => {
-      ["cls", "fcp", "inp", "lcp", "ttfb"].forEach((key) => {
+    slicedData.forEach((x: RumHistoryDay) => {
+      (["cls", "fcp", "inp", "lcp", "ttfb"] as const).forEach((key) => {
+        const distKey = rumDistribution as keyof RumDevicePercentileStats;
         const raw = Number(
-          x?.[key]?.[selectedDevice?.toLowerCase()]?.[rumDistribution],
+          x?.[key]?.[selectedDevice?.toLowerCase()]?.[distKey],
         );
 
         const capped = winsorize(
@@ -169,8 +176,8 @@ export default function Main() {
   const { selectedDist, totalEvents } = useMemo(() => {
     const selectedDist =
       distData
-        ?.filter((x: any) => x.device_type === selectedDevice?.toLowerCase())
-        .filter((metric: any) => metric.metric === activeMetric) ?? [];
+        ?.filter((x) => x.device_type === selectedDevice?.toLowerCase())
+        .filter((metric) => metric.metric === activeMetric) ?? [];
 
     const totalEvents =
       selectedDist.length > 0
@@ -187,9 +194,10 @@ export default function Main() {
 
     const metricKey = activeMetric?.toLowerCase() as MetricKey;
 
-    return historyData.rum_history_data.map((x: any) => {
+    return historyData.rum_history_data.map((x: RumHistoryDay) => {
+      const distKey = rumDistribution as keyof RumDevicePercentileStats;
       const rawValue =
-        x?.[metricKey]?.[selectedDevice?.toLowerCase()]?.[rumDistribution];
+        x?.[metricKey]?.[selectedDevice?.toLowerCase()]?.[distKey];
       if (rawValue === null || rawValue === undefined) {
         return [x.day, null];
       }
@@ -469,7 +477,7 @@ export default function Main() {
       console.error(error.message);
     }
 
-    async function getRumHistoryData() {
+    async function getRumHistoryData(): Promise<RumHistoryResponse> {
       const res = await fetch("/api/rum/history", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -480,13 +488,13 @@ export default function Main() {
         }),
       });
 
-      const body: any = await res.json();
+      const body = await res.json();
 
       if (!res.ok) {
         throw new Error(body.message);
       }
 
-      return body;
+      return body as RumHistoryResponse;
     }
   }
 

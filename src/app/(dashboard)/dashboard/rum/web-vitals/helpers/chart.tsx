@@ -16,6 +16,7 @@ import { CanvasRenderer } from "echarts/renderers";
 import { UniversalTransition } from "echarts/features";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { useSiteContext } from "@/app/(dashboard)/dashboard/siteContext";
+import type { RumDistributionEntry } from "@/app/api";
 import TooltipIcon from "@/components/theme/customTooltip";
 import { debounce } from "@/components/utils";
 import { getP75Status, SimpleTrendInsight, Metric, getDistStatus } from ".";
@@ -39,17 +40,10 @@ echarts.use([
   UniversalTransition,
 ]);
 
-type DeviceDistribution = {
-  device_type: "desktop" | "mobile" | "tablet";
-  good_count: number;
-  needs_improvement_count: number;
-  poor_count: number;
-};
-
 interface ChartProps {
   data: any[];
   metric_key: string;
-  shares: DeviceDistribution;
+  shares: RumDistributionEntry | null;
   total_events: number;
 }
 
