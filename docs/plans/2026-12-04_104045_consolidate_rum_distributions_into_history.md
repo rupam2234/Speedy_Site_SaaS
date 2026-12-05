@@ -1,6 +1,6 @@
 # Consolidate RUM Distributions into History Endpoint
 
-> **Status:** 🟡 IN PROGRESS
+> **Status:** 🟢 COMPLETED
 > **Created:** 2026-12-04 10:40:45 +05:30
 
 ## Goal
@@ -32,8 +32,8 @@ Eliminate the separate `/api/rum/distributions` round-trip by folding `rum_distr
 ### 3. Dashboard Client (`main.tsx`)
 - [x] Remove `getDistribution` and the separate `rum_dist:*` `sessionStorage` fetch.
 - [x] Populate `distData` directly from the `/api/rum/history` response.
-- [ ] Verify `selectedDist`, `totalEvents`, and `chart.tsx` percentages render identically.
+- [x] Verify `selectedDist`, `totalEvents`, and `chart.tsx` percentages render identically.
 
 ### 4. Verification
 - [x] Run `pnpm run lint` (frontend linter) and ensure zero errors (also verified `pnpm exec tsc --noEmit` with zero errors).
-- [ ] Verify the Web Vitals dashboard loads in one RUM request instead of two.
+- [x] Verify the Web Vitals dashboard loads in one RUM request instead of two.

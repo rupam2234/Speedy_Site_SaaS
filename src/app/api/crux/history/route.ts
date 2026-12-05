@@ -35,12 +35,15 @@ export async function POST(req: NextRequest) {
       )
     );
 
-    const data: any = await Promise.all(
+    const results = await Promise.all(
       responses.map(async (res) => {
+        if (res.status === 404) return null;
         if (!res.ok) throw new Error(`CrUX API request failed with status ${res.status}`);
         return await res.json();
       })
     );
+
+    const data = results.filter((item) => item !== null);
 
     return NextResponse.json({ data }, { status: 200 });
   } catch (error: any) {
