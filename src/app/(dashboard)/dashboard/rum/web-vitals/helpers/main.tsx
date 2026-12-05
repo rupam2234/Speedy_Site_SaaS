@@ -127,9 +127,11 @@ export default function Main() {
     slicedData.forEach((x: RumHistoryDay) => {
       (["cls", "fcp", "inp", "lcp", "ttfb"] as const).forEach((key) => {
         const distKey = rumDistribution as keyof RumDevicePercentileStats;
-        const raw = Number(
-          x?.[key]?.[selectedDevice?.toLowerCase()]?.[distKey],
-        );
+        const rawValue = x?.[key]?.[selectedDevice?.toLowerCase()]?.[distKey];
+        if (rawValue === null || rawValue === undefined) return;
+
+        const raw = Number(rawValue);
+        if (!Number.isFinite(raw)) return;
 
         const capped = winsorize(
           raw,
