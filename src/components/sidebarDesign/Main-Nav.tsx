@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronRight, Lock, LucideIcon } from "lucide-react";
+import { ChevronRight, Lock, LucideIcon, LayoutDashboardIcon } from "lucide-react";
+import { usePathname } from "next/navigation";
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -16,7 +17,6 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { LayoutDashboardIcon } from "lucide-react";
 
 export default function MainNav({
   NavItems,
@@ -36,11 +36,12 @@ export default function MainNav({
     title: string;
     url: string;
     icon: typeof LayoutDashboardIcon;
-    isActive: false;
+    isActive: boolean;
   };
 
 
 }) {
+  const pathname = usePathname();
   return (
     <SidebarGroup>
       <SidebarGroupLabel>Navigation</SidebarGroupLabel>
@@ -49,7 +50,10 @@ export default function MainNav({
           <SidebarMenuItem>
             <CollapsibleTrigger asChild>
               <a href={DashboardItems.url} title={DashboardItems.title}>
-                <SidebarMenuButton tooltip={DashboardItems.title}>
+                <SidebarMenuButton
+                  tooltip={DashboardItems.title}
+                  isActive={DashboardItems.isActive}
+                >
                   {DashboardItems.icon && <DashboardItems.icon />}
                   {DashboardItems.title}
                 </SidebarMenuButton>
@@ -72,6 +76,7 @@ export default function MainNav({
               <SidebarMenuItem>
                 <CollapsibleTrigger asChild>
                   <SidebarMenuButton
+                    isActive={items.isActive}
                     tooltip={
                       items.locked
                         ? `${items.title} (locked until this site's payment is complete)`
@@ -96,7 +101,10 @@ export default function MainNav({
                   <SidebarMenuSub>
                     {items.items?.map((subItems) => (
                       <SidebarMenuSubItem key={subItems.title}>
-                        <SidebarMenuSubButton asChild>
+                        <SidebarMenuSubButton
+                          asChild
+                          isActive={pathname === subItems.url}
+                        >
                           <a href={subItems.url}>{subItems.title}</a>
                         </SidebarMenuSubButton>
                       </SidebarMenuSubItem>
@@ -109,6 +117,7 @@ export default function MainNav({
             <SidebarMenuItem key={items.title}>
               <SidebarMenuButton
                 asChild
+                isActive={items.isActive}
                 tooltip={
                   items.locked
                     ? `${items.title} (locked until this site's payment is complete)`

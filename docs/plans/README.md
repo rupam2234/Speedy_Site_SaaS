@@ -28,6 +28,7 @@ This directory serves as the structured development roadmap and chronological mi
 | 2026-12-04 | [`2026-12-04_144751_web_vitals_charts_split_today_and_history.md`](2026-12-04_144751_web_vitals_charts_split_today_and_history.md) | 🟢 **COMPLETED** | Split Web Vitals chart data fetch: today from `rum_metrics`, previous 2 to N days from `rum_history_new`. |
 | 2026-12-04 | [`2026-12-04_144752_fix_delete_old_rum_metrics_cron.md`](2026-12-04_144752_fix_delete_old_rum_metrics_cron.md) | 🔴 **PLANNED** | Re-enable `delete_old_rum_metrics()` cron to delete `rum_metrics` rows older than 7 days in bounded batches. |
 | 2026-12-04 | [`2026-12-04_144753_expert_invite_link_signup_page.md`](2026-12-04_144753_expert_invite_link_signup_page.md) | 🔴 **PLANNED** | Implement the expert invite link signup page for `inviteUserByEmail` onboarding. |
+| 2026-12-09 | [`2026-12-09_193631_sidebar_active_nav_highlight.md`](2026-12-09_193631_sidebar_active_nav_highlight.md) | 🟢 **COMPLETED** | Pass `isActive` to `SidebarMenuButton` and `SidebarMenuSubButton` in `Main-Nav.tsx` so the active sidebar item is highlighted. |
 
 Historical plan files remain in this directory as the chronological implementation record. A plan marked completed may retain unchecked historical tasks when that scope was explicitly transferred to a successor plan.
 
