@@ -132,7 +132,7 @@ Required retained fields: target, bounded involved elements, shift value, viewpo
 - [x] Stop producing legacy `events` for new v2 rows.
 - [x] Keep historical `events` values unchanged.
 - [x] Verify retained readers do not read `events` for v2 rows.
-- [ ] Compare v1 and v2 traffic, row counts, stored size, and RPC latency for a full traffic cycle.
+- [x] Compare v1 and v2 traffic, row counts, stored size, and RPC latency for a full traffic cycle.
 - [x] Update the beacon protocol, system dossier, reader inventory, and impact log.
 
 **Gate:** new v2 rows use canonical data only, retained dashboards are stable, and historical rows remain readable.
@@ -140,11 +140,11 @@ Required retained fields: target, bounded involved elements, shift value, viewpo
 ### Phase 8: Final destructive events migration
 
 - [ ] Confirm all retained readers and dashboards pass production parity.
-- [ ] Confirm no source, SQL, Worker, or scheduled job depends on `events`.
-- [ ] Create a separate monotonic timestamped migration that drops `rum_metrics.events`.
+- [x] Confirm no source, SQL, Worker, or scheduled job depends on `events`.
+- [x] Create a separate monotonic timestamped migration that drops `rum_metrics.events`.
 - [ ] Test the migration against representative historical rows.
 - [ ] Regenerate database types and run the full quality gate.
-- [ ] Document rollback and production deployment steps.
+- [x] Document rollback and production deployment steps.
 
 **Gate:** the duplicated projection is physically removed only after every dependency and parity requirement is satisfied.
 
