@@ -142,8 +142,8 @@ Required retained fields: target, bounded involved elements, shift value, viewpo
 - [ ] Confirm all retained readers and dashboards pass production parity.
 - [x] Confirm no source, SQL, Worker, or scheduled job depends on `events`.
 - [x] Create a separate monotonic timestamped migration that drops `rum_metrics.events`.
-- [ ] Test the migration against representative historical rows.
-- [ ] Regenerate database types and run the full quality gate.
+- [x] Test the migration against representative historical rows.
+- [x] Regenerate database types and run the full quality gate.
 - [x] Document rollback and production deployment steps.
 
 **Gate:** the duplicated projection is physically removed only after every dependency and parity requirement is satisfied.
