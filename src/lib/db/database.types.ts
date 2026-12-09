@@ -939,7 +939,6 @@ export type Database = {
           dns_ms: number | null
           domain_name: string | null
           error_count: number | null
-          events: Json | null
           failed_resource_count: number | null
           fcp_ms: number | null
           fcp_rating: string | null
@@ -1004,7 +1003,6 @@ export type Database = {
           dns_ms?: number | null
           domain_name?: string | null
           error_count?: number | null
-          events?: Json | null
           failed_resource_count?: number | null
           fcp_ms?: number | null
           fcp_rating?: string | null
@@ -1068,7 +1066,6 @@ export type Database = {
           dns_ms?: number | null
           domain_name?: string | null
           error_count?: number | null
-          events?: Json | null
           failed_resource_count?: number | null
           fcp_ms?: number | null
           fcp_rating?: string | null
@@ -2157,6 +2154,10 @@ export type Database = {
           process_date: string
           rows_inserted: number
         }[]
+      }
+      refresh_rum_history_daily: {
+        Args: { p_day?: string }
+        Returns: undefined
       }
       rum_cls_shifts: {
         Args: { p_domain: string }
