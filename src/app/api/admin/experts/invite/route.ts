@@ -20,8 +20,11 @@ export async function POST(req: NextRequest) {
 
     const supabase = worker;
 
+    const origin = process.env.NEXT_PUBLIC_SITE_URL || req.nextUrl.origin;
+
     const { data: authData, error: authError } = await supabase.auth.admin.inviteUserByEmail(email, {
       data: { role: "expert" },
+      redirectTo: `${origin}/expert-invite`,
     });
 
     if (authError) {

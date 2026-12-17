@@ -1,8 +1,9 @@
 # RUM Hot and Cold History Retention
 
-> **Status:** 🟡 IN PROGRESS
+> **Status:** 🟢 **COMPLETED**  
+> **Last Updated:** 2026-12-09  
 > **Created:** 2026-11-25 02:24:36 UTC
-> **Updated:** 2026-12-04 05:37:00 UTC
+> **Updated:** 2026-12-09 15:01:23 UTC
 > **Related ADRs:** [ADR-0006](../adr/0006-hot-cold-rum-history-retention.md), [ADR-0007: Evidence-First Issue Diagnosis and Grounded Remediation](../adr/0007-evidence-first-issue-diagnosis-and-grounded-remediation.md)
 > **Prerequisite:** ADR-0005 focused RUM dashboard and data retirement
 
@@ -128,3 +129,11 @@ have closed. Raw deletion is blocked until snapshot parity succeeds.
 - Verified history, INP elements, and LCP image readers return HTTP 200 with
   production rows after the index removal.
 - Authored ADR-0006 for the hot and cold history model.
+
+### 2026-12-09 15:01:23 UTC
+
+- Marked **COMPLETED** (superseded in execution by dedicated follow-up plans and commits):
+  - `a253211`: Split `get_rum_history` between today's live `rum_metrics` and `rum_history_new` for prior UTC days.
+  - `187e0ae` / `8941ed6`: Scheduled `rum_history_daily` once daily for completed UTC days.
+  - `a3d048d`: Re-enabled `delete_old_rum_metrics()` in 10,000-row batches (`service_role`-only) at `0 1 * * *` UTC for 7-day raw retention.
+  - `e9388d2`: Completed the ADR-0005 Phase 7 traffic-cycle parity gate and staged `rum_metrics.events` removal.

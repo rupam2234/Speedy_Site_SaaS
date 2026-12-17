@@ -97,7 +97,7 @@ export default function Main() {
       }
     });
 
-    const p = (filtered && filtered[0].record.metrics) || null;
+    const p = filtered[0]?.record?.metrics ?? null;
 
     const status = getWebVitalStatus({
       lcp: p !== null ? p?.largest_contentful_paint?.percentiles?.p75 : null,
@@ -550,10 +550,13 @@ export default function Main() {
         body: JSON.stringify({ site: selectedSite }),
       });
 
-      if (!res.ok) throw new Error("Core web vital daily data fetch failed.");
+      const data: any = await res.json().catch(() => null);
 
-      const data: any = await res.json();
-      setDailyCrux(data.data);
+      if (!res.ok) {
+        throw new Error(data?.message || "Core web vital daily data fetch failed.");
+      }
+
+      setDailyCrux(data?.data ?? null);
     } catch (err) {
       console.error(err);
       setDailyCrux(null);

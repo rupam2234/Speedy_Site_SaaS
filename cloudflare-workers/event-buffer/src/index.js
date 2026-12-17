@@ -232,7 +232,6 @@ export class MyDurableObject extends DurableObject {
 				previous_page: item.previous_page ?? null,
 				referrer_domain: item.referrer_domain ?? null,
 				schema_version: item.schema_version ?? null,
-				events: item.events ?? [],
 				created_at: item.created_at ?? new Date().toISOString(),
 			}));
 
@@ -415,7 +414,6 @@ function buildPayload(data, events, domain, geo) {
 		domain_name: domain,
 		current_page: data.currentPage ?? null,
 		previous_page: data.previousPage ?? null,
-		events: optimized,
 		created_at: new Date().toISOString(),
 	};
 }

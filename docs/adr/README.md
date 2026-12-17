@@ -21,6 +21,8 @@ This directory maintains immutable records of architectural and technical decisi
 | **0011** | 2026-11-26 | [Workers AI Generation Replaces Gemini](0011-workers-ai-generation-replaces-gemini.md) | 🟢 Accepted | Generation Inside the Issue Knowledge Worker on the Workers AI Binding, Google SDK Removed |
 | **0012** | 2026-11-27 | [Streaming, Grounded, and Budgeted Assistant Answers](0012-streaming-grounded-and-budgeted-assistant.md) | 🟢 Accepted | Streamed Answer Delivery, a Short Deterministically Grounded Reply, and a Daily Generation Ceiling |
 | **0013** | 2026-11-28 | [Question-Scoped Deterministic Assistant Findings](0013-question-scoped-deterministic-assistant-findings.md) | 🟢 Accepted | Server-Composed Measured Findings First, with the Model as a Checked Commentary |
+| **0014** | 2026-12-04 | [Flatten `rum_history_new` Schema](0014-flatten-rum-history-new-schema.md) | ⚪ Superseded | Wide `PK (day, domain_name)` with `<device>_<metric>_<percentile>`, `<device>_samples`, and `<metric>_samples` (superseded by ADR-0015) |
+| **0015** | 2026-12-04 | [Keep `rum_history_new` `jsonb` Schema with Typed App Interfaces](0015-keep-rum-history-new-jsonb-schema.md) | 🟢 Accepted | Keep existing `jsonb` columns on `rum_history_new` and type payloads in `dataTypes.ts` |
 
 ---
 

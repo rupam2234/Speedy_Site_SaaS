@@ -68,7 +68,7 @@
     "eslint-config-next": "15.3.3",
     "pg": "^8.23.1",
     "pg-connection-string": "^2.14.1",
-    "supabase": "^2.105.0",
+    "supabase": "^3.5.0",
     "swagger-jsdoc": "^6.2.8",
     "swagger-ui-express": "^5.0.1",
     "tailwindcss": "^4.1.18",

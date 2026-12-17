@@ -1,0 +1,140 @@
+{
+  "generatedAt": "2026-12-09T14:32:44.711210Z",
+  "source": "Supabase REST read-only aggregate queries",
+  "observation": {
+    "earliestRow": "2026-11-23T22:01:15.287+00:00",
+    "latestRow": "2026-12-09T14:27:24.578+00:00",
+    "calendarDaysRepresented": 17,
+    "dates": [
+      "2026-11-23",
+      "2026-11-24",
+      "2026-11-25",
+      "2026-11-26",
+      "2026-11-27",
+      "2026-11-28",
+      "2026-11-29",
+      "2026-11-30",
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04",
+      "2026-12-05",
+      "2026-12-06",
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09"
+    ],
+    "totalRows": 1086,
+    "v1Rows": 5,
+    "v2Rows": 1081,
+    "v2CanonicalOnlyRows": 1064,
+    "v2WithLegacyEventsRows": 17
+  },
+  "storage": {
+    "v1": {
+      "rows": 5,
+      "eventBytes": {
+        "mean": 8588,
+        "p50": 8146,
+        "p95": 11744,
+        "max": 12598
+      },
+      "sampledRowBytes": {
+        "mean": 8735,
+        "p50": 8293,
+        "p95": 11891,
+        "max": 12745
+      }
+    },
+    "v2CanonicalOnly": {
+      "rows": 1064,
+      "eventBytes": {
+        "mean": 2,
+        "p50": 2,
+        "p95": 2,
+        "max": 2
+      },
+      "sampledRowBytes": {
+        "mean": 2692,
+        "p50": 2714,
+        "p95": 3955,
+        "max": 4240
+      }
+    }
+  },
+  "rpcLatency": {
+    "samplesPerRpc": 5,
+    "successfulRpcs": 10,
+    "failedRpcs": 2,
+    "readers": [
+      {
+        "name": "rum_metric_readings",
+        "rows": 1000,
+        "p50Ms": 795.22,
+        "p95Ms": 801.67
+      },
+      {
+        "name": "get_rum_web_vitals_metrics",
+        "rows": 50,
+        "p50Ms": 531.38,
+        "p95Ms": 608.35
+      },
+      {
+        "name": "get_web_vital_counts_by_url",
+        "error": "HTTP 404"
+      },
+      {
+        "name": "cwv_dist_by_connection",
+        "error": "HTTP 404"
+      },
+      {
+        "name": "analyze_fcp_by_device",
+        "rows": 7,
+        "p50Ms": 556.13,
+        "p95Ms": 597.3
+      },
+      {
+        "name": "analyze_lcp_by_device",
+        "rows": 15,
+        "p50Ms": 640.83,
+        "p95Ms": 1141.61
+      },
+      {
+        "name": "get_lcp_image_metrics",
+        "rows": 22,
+        "p50Ms": 639.84,
+        "p95Ms": 646.84
+      },
+      {
+        "name": "font_analysis",
+        "rows": 16,
+        "p50Ms": 598.32,
+        "p95Ms": 658.32
+      },
+      {
+        "name": "cls_elements",
+        "rows": 100,
+        "p50Ms": 745.06,
+        "p95Ms": 792.07
+      },
+      {
+        "name": "inp_elements",
+        "rows": 49,
+        "p50Ms": 591.83,
+        "p95Ms": 679.7
+      },
+      {
+        "name": "ttfb_contributors",
+        "rows": 40,
+        "p50Ms": 538.82,
+        "p95Ms": 618.41
+      },
+      {
+        "name": "page_performance_analysis",
+        "rows": 61,
+        "p50Ms": 638.84,
+        "p95Ms": 645.45
+      }
+    ]
+  }
+}

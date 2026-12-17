@@ -6,6 +6,13 @@ export type {
     Notifications,
     OrderData,
     Rum_history,
+    RumDevicePercentileStats,
+    RumDeviceType,
+    RumDistributionEntry,
+    RumHistoryDay,
+    RumHistoryResponse,
+    RumMetricByDevice,
+    RumMetricName,
     SpeedySiteTickets,
     TicketMessages,
     FontMetrics

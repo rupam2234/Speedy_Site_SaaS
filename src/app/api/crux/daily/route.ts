@@ -36,12 +36,15 @@ export async function POST(req: NextRequest) {
       )
     );
 
-    const data: DailyCrux[] = await Promise.all(
-      responses.map(async (res) => {
+    const results = await Promise.all(
+      responses.map(async (res): Promise<DailyCrux | null> => {
+        if (res.status === 404) return null;
         if (!res.ok) throw new Error(`CrUX API request failed with status ${res.status}`);
         return await res.json();
       })
     );
+
+    const data: DailyCrux[] = results.filter((item): item is DailyCrux => item !== null);
 
     return NextResponse.json({ data }, { status: 200 });
   } catch (error: any) {

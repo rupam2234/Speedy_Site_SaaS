@@ -63,7 +63,6 @@ const siteContext = fs.readFileSync(
 );
 
 const rumRoutes = [
-  "distributions/route.ts",
   "elements/cls/route.ts",
   "elements/fcp/route.ts",
   "elements/inp/route.ts",

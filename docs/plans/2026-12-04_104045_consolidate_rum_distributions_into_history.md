@@ -1,6 +1,6 @@
 # Consolidate RUM Distributions into History Endpoint
 
-> **Status:** 🟡 IN PROGRESS
+> **Status:** 🟢 COMPLETED
 > **Created:** 2026-12-04 10:40:45 +05:30
 
 ## Goal
@@ -23,7 +23,7 @@ Eliminate the separate `/api/rum/distributions` round-trip by folding `rum_distr
 - [x] Generate a new migration via `pnpm run db:new consolidate_rum_distributions_into_history`.
 - [x] Update the RUM history RPC to also return the `distributions` array (grouped by `device_type` and `metric`, with `good_count`, `needs_improvement_count`, `poor_count`) by reading from `public.rum_metric_readings`.
 - [x] Drop `public.rum_distributions_all_metrics(text, date, date)` once no callers remain.
-- [ ] Run `./node_modules/.bin/supabase gen types typescript --local > src/lib/db/database.types.ts` to regenerate `src/lib/db/database.types.ts`.
+- [x] Run `./node_modules/.bin/supabase gen types typescript --local > src/lib/db/database.types.ts` to regenerate `src/lib/db/database.types.ts` (verified `get_rum_history` includes `distributions` and `rum_distributions_all_metrics` is removed).
 
 ### 2. API Layer
 - [x] Update `POST /api/rum/history` to include `distributions` in its JSON response alongside `rum_history_data`.
@@ -32,8 +32,8 @@ Eliminate the separate `/api/rum/distributions` round-trip by folding `rum_distr
 ### 3. Dashboard Client (`main.tsx`)
 - [x] Remove `getDistribution` and the separate `rum_dist:*` `sessionStorage` fetch.
 - [x] Populate `distData` directly from the `/api/rum/history` response.
-- [ ] Verify `selectedDist`, `totalEvents`, and `chart.tsx` percentages render identically.
+- [x] Verify `selectedDist`, `totalEvents`, and `chart.tsx` percentages render identically.
 
 ### 4. Verification
-- [ ] Run `pnpm run lint` (frontend linter) and ensure zero errors.
-- [ ] Verify the Web Vitals dashboard loads in one RUM request instead of two.
+- [x] Run `pnpm run lint` (frontend linter) and ensure zero errors (also verified `pnpm exec tsc --noEmit` with zero errors).
+- [x] Verify the Web Vitals dashboard loads in one RUM request instead of two.
