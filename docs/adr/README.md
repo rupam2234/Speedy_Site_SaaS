@@ -21,6 +21,7 @@ This directory maintains immutable records of architectural and technical decisi
 | **0011** | 2026-11-26 | [Workers AI Generation Replaces Gemini](0011-workers-ai-generation-replaces-gemini.md) | 🟢 Accepted | Generation Inside the Issue Knowledge Worker on the Workers AI Binding, Google SDK Removed |
 | **0012** | 2026-11-27 | [Streaming, Grounded, and Budgeted Assistant Answers](0012-streaming-grounded-and-budgeted-assistant.md) | 🟢 Accepted | Streamed Answer Delivery, a Short Deterministically Grounded Reply, and a Daily Generation Ceiling |
 | **0013** | 2026-11-28 | [Question-Scoped Deterministic Assistant Findings](0013-question-scoped-deterministic-assistant-findings.md) | 🟢 Accepted | Server-Composed Measured Findings First, with the Model as a Checked Commentary |
+| **0014** | 2026-12-11 | [Weekly Performance Report Email Cron Service](./0014-weekly-report-email-cron-service.md) | 🟢 Accepted | Postgres `pg_cron` + `pg_net` Queue with Next.js Processor, Canonical History, OpenRouter Summary, and Hardened Mailing/Unsubscribe |
 
 ---
 
